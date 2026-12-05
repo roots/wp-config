@@ -176,7 +176,7 @@ class Config
      * Set a configuration value only if it isn't set yet or is `null`, like `??=`.
      *
      * That lets a default fill a value that `env()` left `null` because the
-     * variable isn't set. To keep a default from applying, set `false` or `''`.
+     * variable isn't set or is `null`. To keep a default from applying, set `false` or `''`.
      *
      * If a constant with the same name was defined earlier, for example by a
      * host's prepend file or a test bootstrap, its value is kept instead.

@@ -6,6 +6,7 @@ use Roots\WPConfig\Config;
 use Roots\WPConfig\Env;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
+use Roots\WPConfig\Exceptions\MissingConfigException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 use Roots\WPConfig\Exceptions\WPConfigException;
 
@@ -500,6 +501,39 @@ describe('bootstrapEnv', function () {
 
         expect(getenv('LOAD_LOCAL'))->toBe('local');
     });
+});
+
+describe('required', function () {
+    it('throws listing every missing, null or empty value', function () {
+        $this->config
+            ->set(['REQ_SET' => 'yes', 'REQ_FALSE' => false, 'REQ_EMPTY' => '', 'REQ_NULL' => null])
+            ->required(['REQ_SET', 'REQ_FALSE', 'REQ_EMPTY'])
+            ->required('REQ_NULL')
+            ->required('REQ_MISSING')
+            ->apply();
+    })->throws(MissingConfigException::class, 'Missing required configuration: REQ_EMPTY, REQ_NULL, REQ_MISSING.');
+
+    it('does not define anything when a value is missing', function () {
+        expect(fn () => $this->config->set('REQ_ATOMIC', true)->required('REQ_ABSENT')->apply())
+            ->toThrow(MissingConfigException::class);
+
+        expect(defined('REQ_ATOMIC'))->toBeFalse();
+    });
+
+    it('accepts values set later or by before_apply hooks', function () {
+        $this->config
+            ->required(['REQ_LATER', 'REQ_FROM_HOOK'])
+            ->set('REQ_LATER', 'set')
+            ->addAction('before_apply', fn ($config) => $config->set('REQ_FROM_HOOK', 'set'))
+            ->apply();
+
+        expect(REQ_LATER)->toBe('set');
+        expect(REQ_FROM_HOOK)->toBe('set');
+    });
+
+    it('rejects invalid keys', function () {
+        $this->config->required(['VALID', 'IN-VALID']);
+    })->throws(InvalidConfigKeyException::class);
 });
 
 describe('apply', function () {

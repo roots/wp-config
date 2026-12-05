@@ -7,6 +7,7 @@ namespace Roots\WPConfig;
 use Closure;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
+use Roots\WPConfig\Exceptions\MissingConfigException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
 class Config
@@ -24,6 +25,13 @@ class Config
      * @var array<string, array<int, array{callback: callable, priority: int}>>
      */
     protected array $hooks = [];
+
+    /**
+     * Keys that must be set and non-empty when apply() runs.
+     *
+     * @var array<string, true>
+     */
+    protected array $required = [];
 
     /**
      * Tracks whether `before_apply` already fired for the current apply cycle.
@@ -169,6 +177,25 @@ class Config
     }
 
     /**
+     * Require configuration values to be set, and not `null` or `''`, when apply() runs.
+     *
+     * The check runs after `before_apply` hooks, so values can come from the
+     * environment, from other config, or from hooks.
+     *
+     * @param string|array<int, string> $keys
+     *
+     * @throws InvalidConfigKeyException
+     */
+    public function required(string|array $keys): static
+    {
+        foreach ((array) $keys as $key) {
+            $this->required[$this->assertKey($key)] = true;
+        }
+
+        return $this;
+    }
+
+    /**
      * Run a callback when a condition is truthy, or $default when it isn't.
      *
      * The condition can be any value, or a closure that receives the Config
@@ -237,6 +264,7 @@ class Config
      * manually beforehand.
      *
      * @throws ConstantAlreadyDefinedException
+     * @throws MissingConfigException
      */
     public function apply(): void
     {
@@ -245,6 +273,16 @@ class Config
         }
 
         $this->beforeApplyFired = false;
+
+        $missing = array_filter(array_keys($this->required), fn (string $key) => in_array(
+            $this->configMap[$key] ?? null,
+            [null, ''],
+            true,
+        ));
+
+        if ($missing !== []) {
+            throw new MissingConfigException('Missing required configuration: ' . implode(', ', $missing) . '.');
+        }
 
         foreach ($this->configMap as $key => $value) {
             if ($this->isConstantDefined($key) && constant($key) !== $value) {

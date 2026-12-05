@@ -41,9 +41,13 @@ final class TestEnv
     /**
      * Set a variable in the real process environment only, the way an
      * inherited variable looks under `variables_order=GPCS`.
+     *
+     * Like the other setters, it first clears the variable from every source,
+     * so a value inherited from the shell can't interfere.
      */
     public static function real(string $key, string $value): void
     {
+        self::forget($key);
         putenv("{$key}={$value}");
         self::$keys[] = $key;
     }
@@ -53,6 +57,7 @@ final class TestEnv
      */
     public static function envConst(string $key, string $value): void
     {
+        self::forget($key);
         $_ENV[$key] = $value;
         self::$keys[] = $key;
     }
@@ -62,6 +67,7 @@ final class TestEnv
      */
     public static function server(string $key, string $value): void
     {
+        self::forget($key);
         $_SERVER[$key] = $value;
         self::$keys[] = $key;
     }

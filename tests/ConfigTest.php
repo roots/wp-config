@@ -115,6 +115,7 @@ describe('getEnv', function () {
     });
 
     it('uses the default only when the variable is not set', function () {
+        TestEnv::forget('GETENV_UNSET');
         TestEnv::real('GETENV_EMPTY', '');
 
         expect($this->config->getEnv('GETENV_UNSET', 'default'))->toBe('default');
@@ -122,6 +123,8 @@ describe('getEnv', function () {
     });
 
     it('calls a closure default', function () {
+        TestEnv::forget('GETENV_UNSET');
+
         expect($this->config->getEnv('GETENV_UNSET', fn () => 'computed'))->toBe('computed');
     });
 
@@ -135,6 +138,9 @@ describe('getEnv', function () {
 
 describe('env', function () {
     it('loads env variables with defaults', function () {
+        TestEnv::forget('BOGUS_ENV_VAR');
+        TestEnv::forget('BOGUS_ENV_VAR_WITH_DEFAULT');
+
         withDotEnv($this->config);
         $this->config->env('TEST_ENV_VAR');
         $this->config->env('BOGUS_ENV_VAR');
@@ -146,6 +152,8 @@ describe('env', function () {
     });
 
     it('accepts an array of env variable names', function () {
+        TestEnv::forget('BOGUS_ENV_VAR');
+
         withDotEnv($this->config, <<<ENV
             TEST_ENV_VAR_1=value1
             TEST_ENV_VAR_2=value2
@@ -158,6 +166,8 @@ describe('env', function () {
     });
 
     it('does not treat false from getenv as a value', function () {
+        TestEnv::forget('DEFINITELY_NOT_SET_ENV_VAR');
+
         $this->config->env('DEFINITELY_NOT_SET_ENV_VAR', 'the_default');
 
         expect($this->config->get('DEFINITELY_NOT_SET_ENV_VAR'))->toBe('the_default');
@@ -199,6 +209,8 @@ describe('env', function () {
     });
 
     it('uses the default only when the variable is not set', function () {
+        TestEnv::forget('ENV_UNSET');
+
         withDotEnv($this->config, "ENV_EMPTY=\n");
 
         expect($this->config->env('ENV_EMPTY', 'default')->get('ENV_EMPTY'))->toBe('');
@@ -206,12 +218,16 @@ describe('env', function () {
     });
 
     it('stores a closure default as-is', function () {
+        TestEnv::forget('ENV_CLOSURE_DEFAULT');
+
         $default = fn () => 'computed';
 
         expect($this->config->env('ENV_CLOSURE_DEFAULT', $default)->get('ENV_CLOSURE_DEFAULT'))->toBe($default);
     });
 
     it('does not coerce non-env defaults', function () {
+        TestEnv::forget('NOT_SET_BOOL');
+
         $this->config->env('NOT_SET_BOOL', false);
 
         expect($this->config->get('NOT_SET_BOOL'))->toBeFalse();

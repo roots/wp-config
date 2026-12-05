@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "baseBranchPatterns": ["master"],
+  "commitMessageAction": "Bump",
+  "commitMessageTopic": "{{depName}}",
+  "extends": ["config:recommended", "schedule:weekly", ":semanticCommitsDisabled"],
+  "ignoreDeps": ["php"],
+  "packageRules": [
+    {
+      "groupName": "GitHub Actions",
+      "matchManagers": ["github-actions"]
+    }
+  ],
+  "timezone": "America/Chicago"
+}

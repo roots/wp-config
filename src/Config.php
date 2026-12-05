@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Roots\WPConfig;
 
 use Closure;
+use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
@@ -32,6 +33,11 @@ class Config
      * @var array<string, true>
      */
     protected array $required = [];
+
+    /**
+     * Whether apply() has defined the constants.
+     */
+    protected bool $applied = false;
 
     /**
      * Tracks whether `before_apply` already fired for the current apply cycle.
@@ -81,10 +87,13 @@ class Config
      *
      * Conflicts with constants that are already defined are checked by `apply()`.
      *
+     * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
      */
     public function set(string|array $key, mixed $value = null): static
     {
+        $this->assertNotApplied();
+
         if (is_array($key)) {
             return $this->setMany($key);
         }
@@ -104,10 +113,13 @@ class Config
      *
      * @param string|array<array-key, mixed> $key
      *
+     * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
      */
     public function setDefault(string|array $key, mixed $value = null): static
     {
+        $this->assertNotApplied();
+
         if (is_array($key)) {
             foreach ($key as $name => $item) {
                 $this->setDefault($this->assertMapKey('setDefault', $name, $item), $item);
@@ -150,10 +162,13 @@ class Config
      *
      * @param string|array<array-key, mixed> $key
      *
+     * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
      */
     public function env(string|array $key, mixed $default = null): static
     {
+        $this->assertNotApplied();
+
         if (is_array($key)) {
             return $this->envMany($key, $default);
         }
@@ -207,10 +222,13 @@ class Config
      *
      * @param string|array<int, string> $keys
      *
+     * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
      */
     public function required(string|array $keys): static
     {
+        $this->assertNotApplied();
+
         foreach ((array) $keys as $key) {
             $this->required[$this->assertKey($key)] = true;
         }
@@ -287,18 +305,24 @@ class Config
      * manually beforehand.
      *
      * Nothing is defined if a required value is missing, or if any constant
-     * is already defined with a different value.
+     * is already defined with a different value. Once it succeeds, the config
+     * can't be changed or applied again.
      *
+     * @throws ConfigAlreadyAppliedException
      * @throws ConstantAlreadyDefinedException
      * @throws MissingConfigException
      */
     public function apply(): void
     {
-        if (! $this->beforeApplyFired) {
-            $this->doAction('before_apply');
-        }
+        $this->assertNotApplied();
 
-        $this->beforeApplyFired = false;
+        try {
+            if (! $this->beforeApplyFired) {
+                $this->doAction('before_apply');
+            }
+        } finally {
+            $this->beforeApplyFired = false;
+        }
 
         $missing = array_filter(array_keys($this->required), fn (string $key) => in_array(
             $this->configMap[$key] ?? null,
@@ -330,6 +354,8 @@ class Config
 
             define($key, $value);
         }
+
+        $this->applied = true;
     }
 
     /**
@@ -388,6 +414,20 @@ class Config
         $given = is_scalar($key) ? var_export($key, true) : get_debug_type($key);
 
         throw new InvalidConfigKeyException("Config keys must be valid constant names, got {$given}.");
+    }
+
+    /**
+     * Ensure apply() hasn't defined the constants yet.
+     *
+     * @throws ConfigAlreadyAppliedException
+     */
+    protected function assertNotApplied(): void
+    {
+        if ($this->applied) {
+            throw new ConfigAlreadyAppliedException(
+                'Config has already been applied, so it can\'t be changed or applied again.',
+            );
+        }
     }
 
     /**

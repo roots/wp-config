@@ -21,4 +21,4 @@ no-shorthand-ternary = { enabled = false }
 prefer-arrow-function = { enabled = false }
 prefer-static-closure = { enabled = false }
 strict-types = { enabled = false }
-too-many-methods = { threshold = 20 }
+too-many-methods = { threshold = 25 } # Config is a fluent builder; its public API is most of its methods

@@ -108,8 +108,11 @@ class Config
      * Reads the variable with `getEnv()`. If it isn't set, the default value
      * is used as-is.
      *
-     * If $key is an array, it will be treated as an indexed array of
-     * environment variable names.
+     * If $key is an array, each integer-keyed entry is a variable name that
+     * uses $default, and each string-keyed entry maps a variable name to its
+     * own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
+     *
+     * @param string|array<array-key, mixed> $key
      *
      * @throws ConstantAlreadyDefinedException
      */
@@ -256,10 +259,10 @@ class Config
     /**
      * Set many configuration values from environment variables.
      */
-    protected function envMany(array $configMap, mixed $default): static
+    protected function envMany(array $keys, mixed $default): static
     {
-        foreach ($configMap as $key) {
-            $this->env($key, $default);
+        foreach ($keys as $name => $value) {
+            is_int($name) ? $this->env($value, $default) : $this->env($name, $value);
         }
 
         return $this;

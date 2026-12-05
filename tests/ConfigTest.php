@@ -198,6 +198,16 @@ describe('env', function () {
         expect($this->config->get('BOGUS_ENV_VAR'))->toBeNull();
     });
 
+    it('accepts per-key defaults in an array', function () {
+        TestEnv::real('ENV_LIST_A', 'a');
+        TestEnv::forget('ENV_LIST_B');
+        TestEnv::forget('ENV_LIST_C');
+
+        $this->config->env(['ENV_LIST_A' => 'default_a', 'ENV_LIST_B', 'ENV_LIST_C' => 'c'], 'shared');
+
+        expect($this->config->all())->toBe(['ENV_LIST_A' => 'a', 'ENV_LIST_B' => 'shared', 'ENV_LIST_C' => 'c']);
+    });
+
     it('does not treat false from getenv as a value', function () {
         TestEnv::forget('DEFINITELY_NOT_SET_ENV_VAR');
 

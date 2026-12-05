@@ -9,10 +9,18 @@ use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
+use Roots\WPConfig\Exceptions\ReservedHookException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
 class Config
 {
+    /**
+     * Hooks fired by apply(), which doAction() can't fire.
+     *
+     * @var list<string>
+     */
+    protected const array APPLY_HOOKS = ['before_apply', 'after_apply'];
+
     /**
      * In-memory map of config keys to values before apply().
      *
@@ -40,9 +48,9 @@ class Config
     protected bool $applied = false;
 
     /**
-     * Tracks whether `before_apply` already fired for the current apply cycle.
+     * Whether apply() is running, to stop a hook from calling it again.
      */
-    protected bool $beforeApplyFired = false;
+    protected bool $applying = false;
 
     /**
      * Create a Config instance scoped to a project root directory.
@@ -278,15 +286,62 @@ class Config
      */
     public function doAction(string $tag, mixed ...$args): static
     {
-        if ($tag === 'before_apply') {
-            $this->beforeApplyFired = true;
+        if (in_array($tag, static::APPLY_HOOKS, true)) {
+            throw new ReservedHookException("'{$tag}' is fired by `apply()` and can't be fired with `doAction()`.");
         }
 
-        if (! isset($this->hooks[$tag])) {
-            return $this;
+        return $this->runHooks($tag, ...$args);
+    }
+
+    /**
+     * Define all configuration values.
+     *
+     * Runs `before_apply` hooks, checks required values and conflicts with
+     * constants that are already defined, defines the constants, and then runs
+     * `after_apply` hooks. Nothing is defined if a check fails. Once it
+     * succeeds, the config can't be changed or applied again.
+     *
+     * @throws ConfigAlreadyAppliedException
+     * @throws ConstantAlreadyDefinedException
+     * @throws MissingConfigException
+     */
+    public function apply(): void
+    {
+        $this->assertNotApplied();
+
+        if ($this->applying) {
+            throw new ConfigAlreadyAppliedException('`apply()` is already running and can\'t be called from a hook.');
         }
 
-        $hooks = $this->hooks[$tag];
+        $this->applying = true;
+
+        try {
+            $this->runHooks('before_apply');
+            $this->assertRequiredValues();
+            $this->assertNoConflicts();
+
+            foreach ($this->configMap as $key => $value) {
+                if (defined($key)) {
+                    continue;
+                }
+
+                define($key, $value);
+            }
+
+            $this->applied = true;
+        } finally {
+            $this->applying = false;
+        }
+
+        $this->runHooks('after_apply');
+    }
+
+    /**
+     * Run the callbacks registered for a hook in priority order.
+     */
+    protected function runHooks(string $tag, mixed ...$args): static
+    {
+        $hooks = $this->hooks[$tag] ?? [];
         usort($hooks, fn ($a, $b) => $a['priority'] <=> $b['priority']);
 
         foreach ($hooks as $hook) {
@@ -297,33 +352,12 @@ class Config
     }
 
     /**
-     * Define all configuration values.
+     * Ensure every required value is set and not `null` or `''`.
      *
-     * Automatically executes any registered `before_apply` hooks before
-     * defining constants. The guard ensures `before_apply` only fires once
-     * per `apply()` call, even if `doAction('before_apply')` was called
-     * manually beforehand.
-     *
-     * Nothing is defined if a required value is missing, or if any constant
-     * is already defined with a different value. Once it succeeds, the config
-     * can't be changed or applied again.
-     *
-     * @throws ConfigAlreadyAppliedException
-     * @throws ConstantAlreadyDefinedException
      * @throws MissingConfigException
      */
-    public function apply(): void
+    protected function assertRequiredValues(): void
     {
-        $this->assertNotApplied();
-
-        try {
-            if (! $this->beforeApplyFired) {
-                $this->doAction('before_apply');
-            }
-        } finally {
-            $this->beforeApplyFired = false;
-        }
-
         $missing = array_filter(array_keys($this->required), fn (string $key) => in_array(
             $this->configMap[$key] ?? null,
             [null, ''],
@@ -333,7 +367,15 @@ class Config
         if ($missing !== []) {
             throw new MissingConfigException('Missing required configuration: ' . implode(', ', $missing) . '.');
         }
+    }
 
+    /**
+     * Ensure no value conflicts with a constant that's already defined.
+     *
+     * @throws ConstantAlreadyDefinedException
+     */
+    protected function assertNoConflicts(): void
+    {
         $conflicts = array_filter(
             array_keys($this->configMap),
             fn (string $key) => $this->isConstantDefined($key) && constant($key) !== $this->configMap[$key],
@@ -346,16 +388,6 @@ class Config
                 . '. Use `setDefault()` instead of `set()` to keep an existing value.',
             );
         }
-
-        foreach ($this->configMap as $key => $value) {
-            if (defined($key)) {
-                continue;
-            }
-
-            define($key, $value);
-        }
-
-        $this->applied = true;
     }
 
     /**

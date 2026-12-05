@@ -288,7 +288,7 @@ $config->when(
 ```
 
 #### `apply(): void`
-Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict.
+Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. Once `apply()` succeeds, the config can't be changed or applied again; doing so throws `ConfigAlreadyAppliedException`.
 
 #### `addAction(string $tag, callable $callback, int $priority = 10): static`
 Adds a hook callback that can be executed later with `doAction()`. Returns `$this` for chaining.
@@ -300,6 +300,7 @@ Executes all callbacks registered for the specified hook. Returns `$this` for ch
 
 These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
 
+- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded
 - `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
 - `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty

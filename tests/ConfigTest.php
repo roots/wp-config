@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Roots\WPConfig\Config;
 use Roots\WPConfig\Env;
+use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
@@ -666,6 +667,35 @@ describe('apply', function () {
     })->throws(ConstantAlreadyDefinedException::class);
 });
 
+describe('after apply', function () {
+    it('can not be changed or applied again', function (Closure $change) {
+        $this->config->set('APPLIED_ONCE', 'value')->apply();
+
+        $change($this->config);
+    })->with([
+        'set' => [fn (Config $config) => $config->set('APPLIED_LATE', 'value')],
+        'set array' => [fn (Config $config) => $config->set(['APPLIED_LATE' => 'value'])],
+        'env' => [fn (Config $config) => $config->env('APPLIED_LATE')],
+        'setDefault' => [fn (Config $config) => $config->setDefault('APPLIED_LATE', 'value')],
+        'required' => [fn (Config $config) => $config->required('APPLIED_LATE')],
+        'apply' => [fn (Config $config) => $config->apply()],
+    ])->throws(ConfigAlreadyAppliedException::class);
+
+    it('can still be read', function () {
+        $this->config->set('APPLIED_READ', 'value')->apply();
+
+        expect($this->config->get('APPLIED_READ'))->toBe('value');
+        expect($this->config->has('APPLIED_READ'))->toBeTrue();
+        expect($this->config->all())->toBe(['APPLIED_READ' => 'value']);
+    });
+
+    it('can still be changed by before_apply hooks', function () {
+        $this->config->addAction('before_apply', fn ($config) => $config->set('APPLIED_HOOK', 'value'))->apply();
+
+        expect(APPLIED_HOOK)->toBe('value');
+    });
+});
+
 describe('hooks', function () {
     it('executes before_apply hooks automatically', function () {
         $hookExecuted = false;
@@ -756,18 +786,21 @@ describe('hooks', function () {
         expect(defined('DOUBLE_FIRE_TEST'))->toBeTrue();
     });
 
-    it('fires before_apply again on subsequent apply calls', function () {
+    it('fires before_apply again when apply() is retried after a failure', function () {
         $count = 0;
 
-        $this->config->addAction('before_apply', function () use (&$count) {
-            $count++;
-        });
+        $this->config
+            ->addAction('before_apply', function () use (&$count) {
+                $count++;
+            })
+            ->required('REAPPLY_TEST');
 
-        $this->config->set('REAPPLY_TEST', 'value')->apply();
+        expect(fn () => $this->config->apply())->toThrow(MissingConfigException::class);
         expect($count)->toBe(1);
 
-        $this->config->apply();
+        $this->config->set('REAPPLY_TEST', 'value')->apply();
         expect($count)->toBe(2);
+        expect(REAPPLY_TEST)->toBe('value');
     });
 
     it('supports addAction chaining', function () {

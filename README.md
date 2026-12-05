@@ -219,6 +219,8 @@ A Bedrock-style project with this structure:
     └── wp/             # WordPress core
 ```
 
+Install WordPress core into `public/wp` with `roots/wordpress` and `"extra": {"wordpress-install-dir": "public/wp"}` in `composer.json`. It doesn't include any themes, so install one into `public/content/themes`.
+
 `public/wp-config.php` loads Composer, the configuration and WordPress. Keep `wp-settings.php` in this file: WP-CLI refuses to run if `wp-config.php` doesn't load it directly.
 
 ```php
@@ -438,7 +440,7 @@ $config
 
 ### Replace Dotenv and `oscarotero/env`
 
-`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`.
+`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`. Delete Bedrock's `Env\Env::$options` block and `use function Env\env;` too, or they'll fail once the package is gone.
 
 Use `required()` in place of `$dotenv->required()`, but note that it also rejects `''`, so don't require values that can be empty, such as a local `DB_PASSWORD`.
 

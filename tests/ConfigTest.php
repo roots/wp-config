@@ -630,11 +630,23 @@ describe('apply', function () {
         )
             ->toThrow(
                 ConstantAlreadyDefinedException::class,
-                'Cannot redefine constants with different values: CONFLICT_A, CONFLICT_B. Use `setDefault()` to keep an existing value.',
+                'Constants already defined with different values: CONFLICT_A, CONFLICT_B. Use `setDefault()` instead of `set()` to keep an existing value.',
             );
 
         expect(defined('CONFLICT_OK'))->toBeFalse();
     });
+
+    it('names both types when only the types differ', function () {
+        define('CONFLICT_TYPE', 1);
+
+        $this->config->set('CONFLICT_TYPE', true)->apply();
+    })->throws(ConstantAlreadyDefinedException::class, 'CONFLICT_TYPE (int, not bool).');
+
+    it('conflicts when set() overrides a default for a constant defined earlier', function () {
+        define('CONFLICT_DEFAULT', 'host');
+
+        $this->config->setDefault('CONFLICT_DEFAULT', 'default')->set('CONFLICT_DEFAULT', 'user')->apply();
+    })->throws(ConstantAlreadyDefinedException::class, 'CONFLICT_DEFAULT.');
 
     it('allows a constant already defined with the same value', function () {
         define('SAME_VALUE', 'same');

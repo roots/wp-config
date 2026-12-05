@@ -288,7 +288,7 @@ $config->when(
 ```
 
 #### `apply(): void`
-Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine.
+Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict.
 
 #### `addAction(string $tag, callable $callback, int $priority = 10): static`
 Adds a hook callback that can be executed later with `doAction()`. Returns `$this` for chaining.

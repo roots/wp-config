@@ -317,9 +317,9 @@ class Config
 
         if ($conflicts !== []) {
             throw new ConstantAlreadyDefinedException(
-                'Cannot redefine constants with different values: '
-                . implode(', ', $conflicts)
-                . '. Use `setDefault()` to keep an existing value.',
+                'Constants already defined with different values: '
+                . implode(', ', array_map($this->describeConflict(...), $conflicts))
+                . '. Use `setDefault()` instead of `set()` to keep an existing value.',
             );
         }
 
@@ -388,6 +388,19 @@ class Config
         $given = is_scalar($key) ? var_export($key, true) : get_debug_type($key);
 
         throw new InvalidConfigKeyException("Config keys must be valid constant names, got {$given}.");
+    }
+
+    /**
+     * Name a conflicting constant, with both types when only the types differ.
+     *
+     * Values are left out, since they may be secrets.
+     */
+    protected function describeConflict(string $key): string
+    {
+        $defined = get_debug_type(constant($key));
+        $configured = get_debug_type($this->configMap[$key]);
+
+        return $defined === $configured ? $key : "{$key} ({$defined}, not {$configured})";
     }
 
     /**

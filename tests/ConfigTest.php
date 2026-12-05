@@ -945,9 +945,16 @@ describe('lazy values', function () {
     it('defines a wrapped closure as the value', function () {
         $closure = fn () => 'called';
 
-        $this->config->set('LAZY_WRAPPED', fn () => $closure)->apply();
+        $this->config
+            ->set('LAZY_WRAPPED', fn () => $closure)
+            ->addAction('after_apply', function (Config $config) use ($closure) {
+                expect($config->get('LAZY_WRAPPED'))->toBe($closure);
+            })
+            ->apply();
 
         expect(LAZY_WRAPPED)->toBe($closure);
+        expect($this->config->get('LAZY_WRAPPED'))->toBe($closure);
+        expect($this->config->all())->toBe(['LAZY_WRAPPED' => $closure]);
     });
 
     it('does not call callables that are not closures', function () {

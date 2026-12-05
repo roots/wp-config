@@ -25,7 +25,7 @@ $config
 - Fluent API for clean, chainable configuration
 - Built-in environment variable loading via `vlucas/phpdotenv`
 - Conditional configuration with `when()`
-- Lazy values that are resolved when the configuration is applied
+- Lazy values, resolved when read or applied
 - Instance-scoped hook system for extensible configuration
 
 ## Support us
@@ -114,7 +114,7 @@ Closures passed to `setDefault()` are lazy too, and so is a closure default for 
 $config->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp');
 ```
 
-`apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
+Before `apply()`, each read calls the closure again, since the values it depends on can still change. `apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
 
 ### Hook system
 
@@ -272,7 +272,7 @@ Loads environment variables from .env files.
 Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. A closure value is a [lazy value](#lazy-values). Throws `InvalidConfigKeyException` if the key isn't a valid constant name.
 
 #### `setDefault(string|array $key, mixed $value = null): static`
-Sets a configuration value only if it isn't already set, even to `null`, so a later `set()` can override it. If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
+Sets a configuration value only if it isn't already set, even to `null`, so a later `set()` can override it. A closure value is a [lazy value](#lazy-values). If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
 
 ```php
 $config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));

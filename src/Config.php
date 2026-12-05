@@ -229,7 +229,7 @@ class Config
 
         $value = $this->configMap[$key];
 
-        if (! $value instanceof Closure) {
+        if ($this->applied || ! $value instanceof Closure) {
             return $value;
         }
 
@@ -363,9 +363,9 @@ class Config
      *
      * Runs `before_apply` hooks, resolves lazy values, checks required values
      * and conflicts with constants that are already defined, defines the
-     * constants, and then runs
-     * `after_apply` hooks. Nothing is defined if a check fails. Once it
-     * succeeds, the config can't be changed or applied again.
+     * constants, and then runs `after_apply` hooks. Nothing is defined if a
+     * check fails. Once it succeeds, the config can't be changed or applied
+     * again.
      *
      * @throws LazyValueException
      * @throws ConfigAlreadyAppliedException

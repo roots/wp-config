@@ -400,7 +400,7 @@ class Config
         $defined = get_debug_type(constant($key));
         $configured = get_debug_type($this->configMap[$key]);
 
-        return $defined === $configured ? $key : "{$key} ({$defined}, not {$configured})";
+        return $defined === $configured ? $key : "{$key} (defined as {$defined}, set as {$configured})";
     }
 
     /**

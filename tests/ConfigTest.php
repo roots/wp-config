@@ -640,7 +640,7 @@ describe('apply', function () {
         define('CONFLICT_TYPE', 1);
 
         $this->config->set('CONFLICT_TYPE', true)->apply();
-    })->throws(ConstantAlreadyDefinedException::class, 'CONFLICT_TYPE (int, not bool).');
+    })->throws(ConstantAlreadyDefinedException::class, 'CONFLICT_TYPE (defined as int, set as bool).');
 
     it('conflicts when set() overrides a default for a constant defined earlier', function () {
         define('CONFLICT_DEFAULT', 'host');

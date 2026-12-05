@@ -13,20 +13,21 @@ $config = Config::make($rootDir)->bootstrapEnv();
 $config
     ->env('WP_ENV', 'production')
     ->env('WP_HOME')
-    ->set('WP_DEBUG', true)
-    ->when($config->get('WP_ENV') === 'development', function($config) {
-        $config
-            ->set('SAVEQUERIES', true)
-            ->set('SCRIPT_DEBUG', true);
-    })
+    ->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp')
+    ->when($config->get('WP_ENV') === 'development', fn ($config) => $config->set([
+        'WP_DEBUG' => true,
+        'SAVEQUERIES' => true,
+    ]))
+    ->required('WP_HOME')
     ->apply();
 ```
 
 - Fluent API for clean, chainable configuration
-- Built-in environment variable loading via `vlucas/phpdotenv`
+- Environment variables loaded from `.env` files with `vlucas/phpdotenv`, converted like Laravel's `env()`
 - Conditional configuration with `when()`
 - Lazy values, resolved when read or applied
-- Instance-scoped hook system for extensible configuration
+- Required values, checked before anything is defined
+- Hooks, and `Config::extend()` for packages
 
 ## Support us
 
@@ -54,114 +55,138 @@ $config = Config::make($rootDir)->bootstrapEnv();
 
 $config
     ->set('WP_DEBUG', true)
-    ->set('WP_HOME', 'https://example.com')
+    ->env('WP_HOME')
     ->apply();
 ```
 
+`set()` and `env()` collect values, and `apply()` defines them all as constants at once. `$rootDir` is the directory that holds your `.env` files.
+
+### Environment variables
+
+`bootstrapEnv()` loads `.env` and then `.env.local` from the root directory, skipping files that don't exist. Variables already set in the real environment win over the files, and `.env.local` wins over `.env`. Pass other file names to load those instead: `bootstrapEnv(['.env', '.env.testing'])`.
+
+`env()` sets a value from the environment variable of the same name, falling back to a default when the variable isn't set:
+
+```php
+$config
+    ->env('DB_NAME')
+    ->env('DB_HOST', 'localhost')
+    ->env(['DB_USER', 'DB_PASSWORD', 'DB_PREFIX' => 'wp_']);
+```
+
+In an array, a plain entry is a variable name, and a string key gives that variable its own default. `env(['DB_HOST', 'localhost'])` reads two variables, `DB_HOST` and `localhost`; write `env(['DB_HOST' => 'localhost'])` instead.
+
+`getEnv()` reads a variable without setting a value:
+
+```php
+$table_prefix = $config->getEnv('DB_PREFIX') ?: 'wp_';
+```
+
+Use it instead of reading `$_ENV` directly. `$_ENV` is empty for variables from the real environment when PHP's `variables_order` setting leaves out `E`, as `php.ini-production` does. `env()` and `getEnv()` read `$_SERVER`, then `$_ENV`, then `getenv()`, and convert values the same way as Laravel's `env()` helper:
+
+| Value | Result |
+|---|---|
+| `true`, `(true)` | `true` |
+| `false`, `(false)` | `false` |
+| `null`, `(null)` | `null` |
+| `empty`, `(empty)` | `''` |
+| `"quoted"`, `'quoted'` | `quoted` |
+| anything else | the string as-is, so `0123` stays `'0123'` |
+
+Defaults aren't converted.
+
 ### Conditional configuration
+
+`when()` runs a callback when its condition is truthy, and an optional second callback when it isn't. Callbacks receive the Config instance and the condition's value:
 
 ```php
 $config
     ->env('WP_ENV', 'production')
-    ->when($config->get('WP_ENV') === 'development', function($config) {
-        $config
-            ->set('WP_DEBUG', true)
-            ->set('SAVEQUERIES', true)
-            ->set('SCRIPT_DEBUG', true);
-    });
+    ->when($config->get('WP_ENV') === 'development', fn ($config) => $config->set([
+        'WP_DEBUG' => true,
+        'SAVEQUERIES' => true,
+        'SCRIPT_DEBUG' => true,
+    ]))
+    ->when(
+        $config->getEnv('REDIS_HOST'),
+        fn ($config, $host) => $config->set('WP_REDIS_HOST', $host),
+        fn ($config) => $config->set('WP_REDIS_DISABLED', true),
+    );
 ```
 
-### Accessing values
-
-```php
-$home = $config->get('WP_HOME');
-
-// With a default value (no exception if key is missing)
-$env = $config->get('WP_ENV', 'production');
-
-$config
-    ->set('WP_SITEURL', $config->get('WP_HOME') . '/wp')
-    ->apply();
-```
-
-### Environment variables
-
-The Config class includes built-in support for loading environment variables:
-
-```php
-$config->bootstrapEnv(); // Loads .env and .env.local files
-
-$config
-    ->env('DB_NAME')
-    ->env('DB_USER')
-    ->env('DB_HOST', 'localhost')
-    ->apply();
-```
+`set()` overwrites earlier values, so a `when()` block can override defaults set above it.
 
 ### Lazy values
 
-A closure passed to `set()` is a lazy value. It's called with the Config instance when the value is read, including when `apply()` defines the constants, so it reflects values set later, even in `before_apply` hooks:
+A closure passed to `set()` or `setDefault()`, or as an `env()` default, is a lazy value. It's called with the Config instance when the value is read, including when `apply()` defines the constants, so it reflects values set later, even in `before_apply` hooks:
 
 ```php
 $config
     ->env('WP_HOME')
+    ->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp')
     ->set('WP_CONTENT_URL', fn ($config) => $config->get('WP_HOME') . '/content');
-```
-
-Closures passed to `setDefault()` are lazy too, and so is a closure default for `env()`, for values that are usually derived but can be overridden from the environment:
-
-```php
-$config->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp');
 ```
 
 Before `apply()`, each read calls the closure again, since the values it depends on can still change. `apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
 
-### Hook system
+### Required values
 
-The Config class includes an instance-scoped hook system for extensible configuration:
-
-```php
-// Register a hook
-$config->addAction('security_setup', function($config) {
-    $config->set('FORCE_SSL_ADMIN', true);
-    $config->set('DISALLOW_FILE_EDIT', true);
-});
-
-// Execute the hook
-$config
-    ->set('WP_ENV', 'production')
-    ->doAction('security_setup')
-    ->apply();
-```
-
-#### `before_apply` and `after_apply` hooks
-
-`apply()` runs `before_apply` hooks before checking and defining anything, and `after_apply` hooks once the constants are defined. Only `apply()` fires them; `doAction()` throws `ReservedHookException` for either. `after_apply` hooks can read the config but not change it, and an exception they throw propagates after the constants are defined:
+`required()` makes `apply()` throw `MissingConfigException`, listing every missing key, if any of them isn't set or is `null` or `''`. Nothing is defined when it throws:
 
 ```php
-// Package authors can register automatic configuration
-$config->addAction('before_apply', function($config) {
-    // This runs automatically when apply() is called
-    $config->set('AUTOMATIC_CONFIG', 'set by package');
-});
-
-// Runs once the constants are defined
-$config->addAction('after_apply', function($config) {
-    error_log('Applied ' . count($config->all()) . ' config values');
-});
-
-// Users just need to call apply() - no manual hook management required
 $config
-    ->env('WP_HOME')
-    ->set('WP_SITEURL', $config->get('WP_HOME') . '/wp')
-    ->apply(); // Runs before_apply hooks, defines constants, then runs after_apply hooks
+    ->env(['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'WP_HOME'])
+    ->required(['DB_NAME', 'DB_USER', 'WP_HOME']);
 ```
+
+Don't require values that can legitimately be empty, such as a local `DB_PASSWORD`.
+
+### Defaults and existing constants
+
+`setDefault()` sets a value only if it isn't set yet or is `null`, like `??=`:
+
+```php
+$config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));
+```
+
+If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, `setDefault()` keeps its value. `set()` doesn't: `apply()` throws `ConstantAlreadyDefinedException` for every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict.
+
+### Reading values
+
+```php
+$config->get('WP_HOME');            // throws UndefinedConfigKeyException if it isn't set
+$config->get('WP_ENV', 'production'); // with a default
+$config->has('WP_HOME');            // true even if the value is null
+$config->all();                     // every value, with lazy values resolved
+```
+
+### Hooks
+
+Register callbacks with `addAction()` and run them with `doAction()`:
+
+```php
+$config->addAction('security_setup', fn ($config) => $config->set([
+    'FORCE_SSL_ADMIN' => true,
+    'DISALLOW_FILE_EDIT' => true,
+]));
+
+$config->doAction('security_setup');
+```
+
+Callbacks run in priority order, lowest first (default `10`), and receive the Config instance plus any arguments passed to `doAction()`.
+
+`apply()` fires two hooks itself, and `doAction()` throws `ReservedHookException` for either:
+
+- `before_apply` runs before anything is checked or defined, so its callbacks can still change the config.
+- `after_apply` runs once the constants are defined. Its callbacks can read the config but not change it, and an exception they throw propagates after the constants are defined. It doesn't run if `apply()` fails.
+
+Once `apply()` succeeds, the config can't be changed or applied again: doing so throws `ConfigAlreadyAppliedException`.
 
 ### Packages
 
 A package can't reach the Config instance a project creates. Instead, it registers a callback with `Config::extend()` from a Composer `autoload.files` script, and every new Config instance runs it.
 
-Extensions run when the instance is created, before `bootstrapEnv()` loads `.env` files and before the project's config, so values from `.env` files aren't available yet. Do the work in a `before_apply` hook instead, and use `setDefault()` so the project's values win:
+Extensions run when the instance is created, before `bootstrapEnv()` loads `.env` files and before the project's config, so values from `.env` files aren't available yet. Do the work in a `before_apply` hook instead, and use `setDefault()` so the project's values win. `setDefault()` also fills a value the project's `env()` left `null` because the variable isn't set:
 
 ```php
 use Roots\WPConfig\Config;
@@ -173,244 +198,91 @@ Config::extend(function (Config $config) {
 });
 ```
 
-A package's hooks are added first, so at the same priority they run before the project's own `before_apply` hooks. To override a package default from a hook, use `set()` rather than `setDefault()`.
+A package's hooks are added first, so at the same priority they run before the project's own `before_apply` hooks. To override a package default from a hook, use `set()` rather than `setDefault()`. To keep a package default from applying, set `false` or `''`.
 
 In tests, `Config::flushExtensions()` removes registered extensions.
 
-## Upgrading from v1
-
-### Step 1: Update `composer.json`
-```json
-{
-  "require": {
-    "roots/wp-config": "^2.0"
-  }
-}
-```
-
-### Step 2: Replace static calls
-
-Before:
-
-```php
-Config::define('WP_DEBUG', true);
-Config::define('WP_HOME', env('WP_HOME'));
-Config::apply();
-```
-
-After:
-
-```php
-$config = Config::make($rootDir);
-$config
-    ->set('WP_DEBUG', true)
-    ->env('WP_HOME')
-    ->apply();
-```
-
-### Step 3: Consolidate environment files
-
-Before:
-
-```php
-// config/environments/development.php
-Config::define('WP_DEBUG', true);
-Config::define('SAVEQUERIES', true);
-
-// config/application.php
-Config::define('WP_HOME', env('WP_HOME'));
-Config::apply();
-```
-
-After:
-
-```php
-$config
-    ->env('WP_ENV', 'production')
-    ->env('WP_HOME')
-    ->when($config->get('WP_ENV') === 'development', function($config) {
-        $config
-            ->set('WP_DEBUG', true)
-            ->set('SAVEQUERIES', true);
-    })
-    ->apply();
-```
-
-### Step 4: Update environment loading
-
-Before:
-
-```php
-$dotenv = Dotenv::createImmutable($rootDir);
-$dotenv->load();
-```
-
-After:
-
-```php
-$config = Config::make($rootDir)->bootstrapEnv();
-```
-
-### Step 5: Update hook usage
-
-Hooks are now instance methods instead of static methods:
-
-Before:
-
-```php
-Config::add_action('before_apply', function($config) { ... });
-```
-
-After:
-
-```php
-$config->addAction('before_apply', function($config) { ... });
-```
-
-Packages register hooks with [`Config::extend()`](#packages).
-
-### Removed APIs
-
-- `Config::remove()` has been removed. Use `when()` blocks to conditionally set values instead.
-- `set()` now overwrites previous values for the same key (useful in `when()` blocks for overriding defaults).
-- `before_apply` and `after_apply` are fired only by `apply()`; firing them with `doAction()` throws.
-- Closures passed to `set()`, or as `env()` defaults, are now lazy values instead of being defined as the constant's value.
-- `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
-
-## API reference
-
-### Config class
-
-#### `__construct(string $rootDir)`
-Creates a new Config instance with the specified root directory, and runs the registered extensions against it.
-
-#### `make(string $rootDir): static`
-Creates a new Config instance with a fluent-friendly named constructor.
-
-#### `static extend(callable $extension): void`
-Registers a callback that runs against every Config instance created afterward, in the order registered. See [Packages](#packages).
-
-#### `static flushExtensions(): void`
-Removes all registered extensions.
-
-#### `bootstrapEnv(): static`
-Loads environment variables from .env files.
-
-#### `set(string|array $key, mixed $value = null): static`
-Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. A closure value is a [lazy value](#lazy-values). Throws `InvalidConfigKeyException` if the key isn't a valid constant name.
-
-#### `setDefault(string|array $key, mixed $value = null): static`
-Sets a configuration value only if it isn't set yet or is `null`, like `??=`, so a later `set()` can override it. That includes a value `env()` left `null` because the variable isn't set or is `null`; to keep a default from applying, set `false` or `''`. A closure value is a [lazy value](#lazy-values). If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
-
-```php
-$config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));
-```
-
-Packages should set defaults in a `before_apply` hook, which runs after the site's config, so the site's values win.
-
-#### `env(string|array $key, mixed $default = null): static`
-Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set; a closure default is a [lazy value](#lazy-values). Throws `InvalidConfigKeyException` if a name isn't a valid constant name.
-
-Pass an array to read several variables. Use a string key to give one its own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
-
-#### `get(string $key, mixed $default = null): mixed`
-Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided. Resolves lazy values, and throws `LazyValueException` if they depend on themselves.
-
-#### `has(string $key): bool`
-Returns whether a configuration value is set, even if it's `null`.
-
-#### `all(): array`
-Returns all configuration values, keyed by name, with lazy values resolved.
-
-#### `required(string|array $keys): static`
-Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later. It checks config values, not constants defined elsewhere unless `setDefault()` picked them up. Don't require values that can legitimately be empty, such as a local `DB_PASSWORD`:
-
-```php
-$config
-    ->env(['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'WP_HOME'])
-    ->required(['DB_NAME', 'DB_USER', 'WP_HOME']);
-```
-
-#### `when(mixed $condition, callable $callback, ?callable $default = null): static`
-Runs `$callback` when the condition is truthy, or `$default` when it isn't. The condition can be any value, or a Closure that receives the Config instance. Callbacks receive the Config instance and the condition's value. Their return values are ignored, and `when()` always returns the Config instance:
-
-```php
-$config->when(
-    $config->getEnv('REDIS_HOST'),
-    fn ($config, $host) => $config->set('WP_REDIS_HOST', $host),
-    fn ($config) => $config->set('WP_REDIS_DISABLED', true),
-);
-```
-
-#### `apply(): void`
-Applies all configuration values by defining constants. Runs `before_apply` hooks first, then resolves lazy values, and runs `after_apply` hooks after. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. Once `apply()` succeeds, the config can't be changed or applied again; doing so throws `ConfigAlreadyAppliedException`.
-
-#### `addAction(string $tag, callable $callback, int $priority = 10): static`
-Adds a hook callback that can be executed later with `doAction()`, or by `apply()` for `before_apply` and `after_apply`. Returns `$this` for chaining.
-
-#### `doAction(string $tag, ...$args): static`
-Executes all callbacks registered for the specified hook. Returns `$this` for chaining. Throws `ReservedHookException` for `before_apply` and `after_apply`, which only `apply()` fires.
-
-### Exceptions
-
-These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
-
-- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, or calling `apply()` from a hook while it runs
-- `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
-- `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
-- `LazyValueException`: Thrown when lazy values depend on themselves or try to change the config
-- `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
-- `ReservedHookException`: Thrown when `doAction()` is called with `before_apply` or `after_apply`
-- `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default
-
 ## Full example
 
-A complete Bedrock-style `application.php` configuration file:
+A Bedrock-style project with this structure:
+
+```
+├── composer.json
+├── config.php          # WordPress configuration
+├── .env
+├── vendor/
+└── public/             # Document root
+    ├── content/        # WP_CONTENT_DIR: mu-plugins, plugins, themes, uploads
+    ├── index.php
+    ├── wp-config.php   # Loads config.php
+    └── wp/             # WordPress core
+```
+
+`public/wp-config.php` loads Composer, the configuration and WordPress. Keep `wp-settings.php` in this file: WP-CLI refuses to run if `wp-config.php` doesn't load it directly.
+
+```php
+<?php
+
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+require_once dirname(__DIR__) . '/config.php';
+require_once ABSPATH . 'wp-settings.php';
+```
+
+`config.php`:
 
 ```php
 <?php
 
 use Roots\WPConfig\Config;
 
-$rootDir = dirname(__DIR__);
-$webrootDir = $rootDir . '/web';
+$rootDir = __DIR__;
+$webrootDir = "{$rootDir}/public";
 
-$config = Config::make($rootDir)->bootstrapEnv()
-       ->doAction('config_loaded');
+$config = Config::make($rootDir)->bootstrapEnv();
 
 $config
     /**
-     * DB settings
+     * Environment
+     */
+    ->env('WP_ENV', 'production')
+    ->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', $config->get('WP_ENV')))
+
+    /**
+     * URLs
+     */
+    ->env('WP_HOME')
+    ->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp')
+
+    /**
+     * Content directory
+     */
+    ->set([
+        'CONTENT_DIR' => '/content',
+        'WP_CONTENT_DIR' => fn ($config) => $webrootDir . $config->get('CONTENT_DIR'),
+        'WP_CONTENT_URL' => fn ($config) => $config->get('WP_HOME') . $config->get('CONTENT_DIR'),
+    ])
+
+    /**
+     * Database
      */
     ->env(['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST' => 'localhost'])
     ->set([
         'DB_CHARSET' => 'utf8mb4',
         'DB_COLLATE' => '',
     ])
-    ->doAction('database_configured')
+    ->when(
+        $config->getEnv('DATABASE_URL'),
+        function ($config, $url) {
+            $dsn = parse_url($url);
 
-    /**
-     * URLs
-     */
-    ->env('WP_HOME')
-    ->set('WP_SITEURL', $config->get('WP_HOME') . '/wp')
-    ->doAction('urls_configured')
-
-    /**
-     * Environment
-     */
-    ->env('WP_ENV', 'production')
-    ->set('WP_ENVIRONMENT_TYPE', $config->get('WP_ENV'))
-    ->doAction('environment_loaded')
-
-    /**
-     * Content directory
-     */
-    ->set([
-        'CONTENT_DIR' => '/app',
-        'WP_CONTENT_DIR' => "{$webrootDir}/app",
-        'WP_CONTENT_URL' => $config->get('WP_HOME') . '/app',
-    ])
+            $config->set([
+                'DB_NAME' => rawurldecode(ltrim($dsn['path'] ?? '', '/')),
+                'DB_USER' => rawurldecode($dsn['user'] ?? ''),
+                'DB_PASSWORD' => rawurldecode($dsn['pass'] ?? ''),
+                'DB_HOST' => isset($dsn['port']) ? "{$dsn['host']}:{$dsn['port']}" : $dsn['host'],
+            ]);
+        },
+    )
 
     /**
      * Authentication unique keys and salts
@@ -423,59 +295,190 @@ $config
     /**
      * Custom settings
      */
-    ->set('AUTOMATIC_UPDATER_DISABLED', true)
-    ->env('DISABLE_WP_CRON', false)
-    ->set('DISALLOW_FILE_EDIT', true)
-    ->env('DISALLOW_FILE_MODS', true)
-    ->env('WP_POST_REVISIONS', true)
+    ->set([
+        'AUTOMATIC_UPDATER_DISABLED' => true,
+        'DISALLOW_FILE_EDIT' => true,
+        'DISALLOW_FILE_MODS' => true,
+        'CONCATENATE_SCRIPTS' => false,
+    ])
+    ->env([
+        'DISABLE_WP_CRON' => false,
+        'WP_POST_REVISIONS' => true,
+    ])
 
     /**
-     * Performance settings
-     */
-    ->set('CONCATENATE_SCRIPTS', false)
-
-    /**
-     * Default debug settings
+     * Debug settings
      */
     ->env('WP_DEBUG', false)
-    ->set('WP_DEBUG_DISPLAY', false)
-    ->set('WP_DEBUG_LOG', false)
-    ->set('SCRIPT_DEBUG', false)
+    ->set([
+        'WP_DEBUG_DISPLAY' => false,
+        'WP_DEBUG_LOG' => false,
+        'SCRIPT_DEBUG' => false,
+    ])
 
     /**
-     * Development settings
+     * Development overrides
      */
-    ->when($config->get('WP_ENV') === 'development', function ($config) {
-        $config->set([
-            'SAVEQUERIES' => true,
-            'WP_DEBUG' => true,
-            'WP_DEBUG_DISPLAY' => true,
-            'WP_DEBUG_LOG' => true,
-            'WP_DISABLE_FATAL_ERROR_HANDLER' => true,
-            'SCRIPT_DEBUG' => true,
-            'DISALLOW_INDEXING' => true,
-            'DISALLOW_FILE_MODS' => false,
-        ]);
-    })
+    ->when($config->get('WP_ENV') === 'development', fn ($config) => $config->set([
+        'SAVEQUERIES' => true,
+        'WP_DEBUG' => true,
+        'WP_DEBUG_DISPLAY' => true,
+        'WP_DEBUG_LOG' => true,
+        'WP_DISABLE_FATAL_ERROR_HANDLER' => true,
+        'SCRIPT_DEBUG' => true,
+        'DISALLOW_INDEXING' => true,
+        'DISALLOW_FILE_MODS' => false,
+    ]))
 
     /**
-     * Handle reverse proxy settings
+     * Staging overrides
+     */
+    ->when($config->get('WP_ENV') === 'staging', fn ($config) => $config->set('DISALLOW_INDEXING', true))
+
+    /**
+     * Detect HTTPS behind a reverse proxy or load balancer
      */
     ->when(
-        isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https',
-        function () { $_SERVER['HTTPS'] = 'on'; },
+        ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null) === 'https',
+        function () {
+            $_SERVER['HTTPS'] = 'on';
+        },
     )
 
+    ->required(['WP_HOME', 'DB_NAME', 'DB_USER'])
     ->apply();
 
-$table_prefix = $_ENV['DB_PREFIX'] ?? 'wp_';
+ini_set('display_errors', WP_DEBUG_DISPLAY ? '1' : '0');
+
+$table_prefix = $config->getEnv('DB_PREFIX') ?: 'wp_';
 
 if (! defined('ABSPATH')) {
     define('ABSPATH', "{$webrootDir}/wp/");
 }
-
-require_once ABSPATH . 'wp-settings.php';
 ```
+
+## Upgrading from v1
+
+### Replace static calls
+
+v1 used static methods on a global configuration. v2 uses an instance:
+
+```php
+// Before
+Config::define('WP_DEBUG', true);
+Config::define('WP_HOME', env('WP_HOME'));
+Config::apply();
+
+// After
+Config::make($rootDir)
+    ->set('WP_DEBUG', true)
+    ->env('WP_HOME')
+    ->apply();
+```
+
+Code outside the config file that called `Config::get()` at runtime, such as in a theme or plugin, should read the constants instead.
+
+### Consolidate environment files
+
+Move overrides from `config/environments/{env}.php` into `when()` blocks in a single config file:
+
+```php
+// Before: config/environments/development.php
+Config::define('WP_DEBUG', true);
+Config::define('SAVEQUERIES', true);
+
+// After
+$config
+    ->env('WP_ENV', 'production')
+    ->when($config->get('WP_ENV') === 'development', fn ($config) => $config->set([
+        'WP_DEBUG' => true,
+        'SAVEQUERIES' => true,
+    ]));
+```
+
+### Replace Dotenv and `oscarotero/env`
+
+`bootstrapEnv()` replaces the Dotenv setup, including the check for `.env` and `.env.local`. `env()` and `getEnv()` replace `Env\env()`, so `oscarotero/env` is no longer needed. Use `required()` in place of `$dotenv->required()`.
+
+Values that look like numbers now stay strings: Bedrock v1 enabled `oscarotero/env`'s `CONVERT_INT`, which turned `0123` into `123`. WordPress casts the numeric constants it reads, such as `WP_POST_REVISIONS`. Cast values your own code needs as numbers.
+
+### Move `wp-settings.php`
+
+If `config.php` (or `config/application.php`) ends by loading `wp-settings.php`, move that line to `wp-config.php`, as in the [full example](#full-example).
+
+### Behavior changes
+
+- `Config::define()` is now `set()`. v1 threw as soon as you defined a constant that already existed; v2 checks every value in `apply()` and lists all the conflicts. Replace `if (! defined('KEY')) { Config::define('KEY', ...); }` with `setDefault('KEY', ...)`.
+- `Config::remove()` has been removed. Use `when()` blocks to set values conditionally.
+- `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
+- Closures passed to `set()` are lazy values instead of being defined as the constant's value.
+
+## API reference
+
+### `Config`
+
+#### `__construct(string $rootDir)`
+Creates a new Config instance for the project root, and runs the registered extensions against it.
+
+#### `static make(string $rootDir): static`
+Creates a new Config instance with a fluent-friendly named constructor.
+
+#### `static extend(callable $extension): void`
+Registers a callback that runs against every Config instance created afterward, in the order registered. See [Packages](#packages).
+
+#### `static flushExtensions(): void`
+Removes all registered extensions.
+
+#### `bootstrapEnv(array $files = ['.env', '.env.local']): static`
+Loads environment variables from the given files in the root directory, skipping files that don't exist. Variables already in the environment take precedence, and later files override earlier ones. Lets phpdotenv's exceptions through, such as for a malformed file.
+
+#### `getEnv(string $key, mixed $default = null): mixed`
+Reads and converts an environment variable without setting a value. Returns `$default` if it isn't set; a closure default is called with no arguments.
+
+#### `env(string|array $key, mixed $default = null): static`
+Sets a value from the environment variable of the same name, or `$default` if it isn't set. A closure default is a [lazy value](#lazy-values). Pass an array to read several: plain entries use `$default`, and string keys give their own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
+
+#### `set(string|array $key, mixed $value = null): static`
+Sets a value, or an associative array of values, overwriting earlier values. A closure is a [lazy value](#lazy-values).
+
+#### `setDefault(string|array $key, mixed $value = null): static`
+Sets a value only if it isn't set yet or is `null`, like `??=`. If a constant with that name was already defined, its value is used instead.
+
+#### `get(string $key, mixed $default = null): mixed`
+Gets a value, resolving a lazy value. Returns `$default` if the key isn't set and a default is given, and throws `UndefinedConfigKeyException` otherwise.
+
+#### `has(string $key): bool`
+Returns whether a value is set, even if it's `null`.
+
+#### `all(): array`
+Returns all values, keyed by name, with lazy values resolved.
+
+#### `required(string|array $keys): static`
+Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`. The check runs after `before_apply` hooks.
+
+#### `when(mixed $condition, callable $callback, ?callable $default = null): static`
+Runs `$callback` when the condition is truthy, or `$default` when it isn't. A Closure condition is called with the Config instance. Callbacks receive the Config instance and the condition's value, and their return values are ignored.
+
+#### `addAction(string $tag, callable $callback, int $priority = 10): static`
+Registers a hook callback, run by `doAction()`, or by `apply()` for `before_apply` and `after_apply`.
+
+#### `doAction(string $tag, mixed ...$args): static`
+Runs the callbacks for a hook in priority order. Throws `ReservedHookException` for `before_apply` and `after_apply`.
+
+#### `apply(): void`
+Runs `before_apply` hooks, resolves lazy values, checks required values and conflicting constants, defines the constants, and runs `after_apply` hooks. Nothing is defined if a check fails.
+
+### Exceptions
+
+These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
+
+- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, or calling `apply()` from a hook while it runs
+- `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
+- `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
+- `LazyValueException`: Thrown when lazy values depend on themselves or try to change the config
+- `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
+- `ReservedHookException`: Thrown when `doAction()` is called with `before_apply` or `after_apply`
+- `UndefinedConfigKeyException`: Thrown when getting a value that isn't set without a default
 
 ## Community
 

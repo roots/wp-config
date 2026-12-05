@@ -105,7 +105,8 @@ class Config
      * This is how packages configure a project's Config instance, which they
      * can't otherwise reach. Call it from a Composer `autoload.files` script, so
      * it runs before the project's config creates its instance. Extensions run
-     * before the project's config, so they usually add a `before_apply` hook.
+     * before `bootstrapEnv()` and the project's config, so they usually add a
+     * `before_apply` hook.
      *
      * @param callable(Config): void $extension
      */

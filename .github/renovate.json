@@ -7,6 +7,16 @@
   "ignoreDeps": ["php"],
   "packageRules": [
     {
+      "description": "Add new majors alongside the current range, so a library doesn't drop support for older versions (or PHP versions)",
+      "matchManagers": ["composer"],
+      "rangeStrategy": "widen"
+    },
+    {
+      "description": "Keep Mago pinned to an exact version so formatting results don't drift",
+      "matchPackageNames": ["carthage-software/mago"],
+      "rangeStrategy": "replace"
+    },
+    {
       "groupName": "GitHub Actions",
       "matchManagers": ["github-actions"]
     }

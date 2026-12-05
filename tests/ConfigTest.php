@@ -168,20 +168,22 @@ describe('env', function () {
 
         expect(Env::get('COERCE_TEST'))->toBe($expected);
     })->with([
-        ['true',          true],
-        ['(true)',        true],
-        ['TRUE',          true],
-        ['false',         false],
-        ['(false)',       false],
-        ['null',          null],
-        ['(null)',        null],
-        ['empty',         ''],
-        ['(empty)',       ''],
-        ['',              ''],
-        ['"quoted"',      'quoted'],
-        ["'quoted'",      'quoted'],
-        ['"mismatched\'', '"mismatched\''],
-        ['hello',         'hello'],
+        ['true',                   true],
+        ['(true)',                 true],
+        ['TRUE',                   true],
+        ['false',                  false],
+        ['(false)',                false],
+        ['null',                   null],
+        ['(null)',                 null],
+        ['empty',                  ''],
+        ['(empty)',                ''],
+        ['',                       ''],
+        ['"quoted"',               'quoted'],
+        ["'quoted'",               'quoted'],
+        ['"mismatched\'',          '"mismatched\''],
+        // Laravel's regex has no `s` modifier, so quotes around a multi-line value are kept.
+        ["\"line one\nline two\"", "\"line one\nline two\""],
+        ['hello',                  'hello'],
     ]);
 
     it('keeps values that look numeric as strings', function (string $raw) {

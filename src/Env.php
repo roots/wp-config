@@ -83,7 +83,7 @@ final class Env
             'false', '(false)' => false,
             'empty', '(empty)' => '',
             'null', '(null)' => null,
-            default => preg_match('/\A([\'"])(.*)\1\z/s', $value, $matches) ? $matches[2] : $value,
+            default => preg_match('/\A([\'"])(.*)\1\z/', $value, $matches) ? $matches[2] : $value,
         };
     }
 

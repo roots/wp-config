@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Roots\WPConfig\Config;
 use Roots\WPConfig\Env;
+use Roots\WPConfig\Exceptions\CircularConfigException;
 use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
@@ -358,12 +359,18 @@ describe('env', function () {
         expect($this->config->env('ENV_UNSET', 'default')->get('ENV_UNSET'))->toBe('default');
     });
 
-    it('stores a closure default as-is', function () {
+    it('does not call a closure default until the value is read', function () {
         TestEnv::forget('ENV_CLOSURE_DEFAULT');
+        $calls = 0;
 
-        $default = fn () => 'computed';
+        $this->config->env('ENV_CLOSURE_DEFAULT', function () use (&$calls) {
+            $calls++;
 
-        expect($this->config->env('ENV_CLOSURE_DEFAULT', $default)->get('ENV_CLOSURE_DEFAULT'))->toBe($default);
+            return 'computed';
+        });
+
+        expect($calls)->toBe(0);
+        expect($this->config->get('ENV_CLOSURE_DEFAULT'))->toBe('computed');
     });
 
     it('does not coerce non-env defaults', function () {
@@ -867,4 +874,107 @@ describe('apply hooks', function () {
     it('does not let a before_apply hook call apply()', function () {
         $this->config->addAction('before_apply', fn ($config) => $config->apply())->apply();
     })->throws(ConfigAlreadyAppliedException::class, 'already running');
+});
+
+describe('lazy values', function () {
+    it('resolves a closure with the config instance when read', function () {
+        $this->config->set('LAZY_HOME', 'https://example.test')->set(
+            'LAZY_SITEURL',
+            fn (Config $config) => $config->get('LAZY_HOME') . '/wp',
+        )->set('LAZY_HOME', 'https://example.com');
+
+        expect($this->config->get('LAZY_SITEURL'))->toBe('https://example.com/wp');
+    });
+
+    it('resolves closures in all()', function () {
+        $this->config->set(['LAZY_A' => 'a', 'LAZY_B' => fn (Config $config) => $config->get('LAZY_A') . 'b']);
+
+        expect($this->config->all())->toBe(['LAZY_A' => 'a', 'LAZY_B' => 'ab']);
+    });
+
+    it('defines resolved values, including values set in before_apply hooks', function () {
+        $this->config
+            ->set('LAZY_APPLIED', fn (Config $config) => $config->get('LAZY_FROM_HOOK') . '/content')
+            ->addAction('before_apply', fn (Config $config) => $config->set('LAZY_FROM_HOOK', 'https://hook.test'))
+            ->apply();
+
+        expect(LAZY_APPLIED)->toBe('https://hook.test/content');
+    });
+
+    it('resolves each closure once in apply() and keeps the result', function () {
+        $calls = 0;
+
+        $this->config->set('LAZY_ONCE', function () use (&$calls) {
+            return ++$calls;
+        })->apply();
+
+        expect(LAZY_ONCE)->toBe(1);
+        expect($this->config->get('LAZY_ONCE'))->toBe(1);
+        expect($this->config->all())->toBe(['LAZY_ONCE' => 1]);
+        expect($calls)->toBe(1);
+    });
+
+    it('treats a closure env() default as a lazy value', function () {
+        $this->config->set('LAZY_ENV_HOME', 'https://example.com')->env(
+            'LAZY_ENV_SITEURL',
+            fn (Config $config) => $config->get('LAZY_ENV_HOME') . '/wp',
+        );
+
+        expect($this->config->get('LAZY_ENV_SITEURL'))->toBe('https://example.com/wp');
+    });
+
+    it('prefers the environment over a closure env() default', function () {
+        TestEnv::server('LAZY_ENV_SET', 'from-env');
+
+        $this->config->env('LAZY_ENV_SET', fn () => 'from-closure');
+
+        expect($this->config->get('LAZY_ENV_SET'))->toBe('from-env');
+    });
+
+    it('checks required values after resolving them', function () {
+        $this->config
+            ->set('LAZY_REQUIRED', fn () => null)
+            ->required('LAZY_REQUIRED')
+            ->apply();
+    })->throws(MissingConfigException::class, 'LAZY_REQUIRED');
+
+    it('checks conflicts against resolved values', function () {
+        define('LAZY_CONFLICT_SAME', 'same');
+        define('LAZY_CONFLICT_DIFF', 'defined');
+
+        $this->config
+            ->set('LAZY_CONFLICT_SAME', fn () => 'same')
+            ->set('LAZY_CONFLICT_DIFF', fn () => 'set')
+            ->apply();
+    })->throws(ConstantAlreadyDefinedException::class, 'different values: LAZY_CONFLICT_DIFF. ');
+
+    it('detects lazy values that depend on themselves', function () {
+        $this->config->set('LAZY_LOOP_A', fn (Config $config) => $config->get(
+            'LAZY_LOOP_B',
+        ))->set('LAZY_LOOP_B', fn (Config $config) => $config->get('LAZY_LOOP_A'));
+
+        expect(fn () => $this->config->get('LAZY_LOOP_A'))
+            ->toThrow(
+                CircularConfigException::class,
+                'Lazy config values depend on themselves: LAZY_LOOP_A -> LAZY_LOOP_B -> LAZY_LOOP_A.',
+            );
+
+        $this->config->set('LAZY_LOOP_B', 'fixed');
+
+        expect($this->config->get('LAZY_LOOP_A'))->toBe('fixed');
+    });
+
+    it('defines a wrapped closure as the value', function () {
+        $closure = fn () => 'called';
+
+        $this->config->set('LAZY_WRAPPED', fn () => $closure)->apply();
+
+        expect(LAZY_WRAPPED)->toBe($closure);
+    });
+
+    it('does not call callables that are not closures', function () {
+        $this->config->set('LAZY_CALLABLE', 'strtoupper');
+
+        expect($this->config->get('LAZY_CALLABLE'))->toBe('strtoupper');
+    });
 });

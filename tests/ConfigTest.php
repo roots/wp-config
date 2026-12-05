@@ -108,6 +108,20 @@ describe('getEnv', function () {
         expect($this->config->getEnv('GETENV_SERVER'))->toBeTrue();
     });
 
+    it('reads $_SERVER, then $_ENV, then getenv()', function () {
+        TestEnv::real('GETENV_ORDER', 'getenv');
+        $_ENV['GETENV_ORDER'] = 'env';
+        $_SERVER['GETENV_ORDER'] = 'server';
+
+        expect($this->config->getEnv('GETENV_ORDER'))->toBe('server');
+
+        unset($_SERVER['GETENV_ORDER']);
+        expect($this->config->getEnv('GETENV_ORDER'))->toBe('env');
+
+        unset($_ENV['GETENV_ORDER']);
+        expect($this->config->getEnv('GETENV_ORDER'))->toBe('getenv');
+    });
+
     it('reads variables loaded from .env', function () {
         withDotEnv($this->config, "GETENV_DOTENV=from_file\n");
 
@@ -300,6 +314,28 @@ describe('bootstrapEnv', function () {
         }
 
         expect($errors)->toBe([]);
+    });
+
+    it('skips a directory with an env file name', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_DIR=env\n"]);
+        mkdir("{$dir}/.env.local");
+
+        $errors = [];
+        set_error_handler(function (int $level, string $message) use (&$errors) {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            Config::make($dir)->bootstrapEnv();
+        } finally {
+            restore_error_handler();
+            rmdir("{$dir}/.env.local");
+        }
+
+        expect($errors)->toBe([]);
+        expect(getenv('BOOT_DIR'))->toBe('env');
     });
 
     it('lets .env.local override .env', function () {

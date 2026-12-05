@@ -258,8 +258,16 @@ Returns whether a configuration value is set, even if it's `null`.
 #### `all(): array`
 Returns all configuration values, keyed by name.
 
-#### `when(bool|Closure $condition, callable $callback): static`
-Conditionally executes configuration logic. The condition can be a boolean or a Closure that receives the Config instance.
+#### `when(mixed $condition, callable $callback, ?callable $default = null): static`
+Runs `$callback` when the condition is truthy, or `$default` when it isn't. The condition can be any value, or a Closure that receives the Config instance. Callbacks receive the Config instance and the condition's value. Their return values are ignored, and `when()` always returns the Config instance:
+
+```php
+$config->when(
+    $config->getEnv('REDIS_HOST'),
+    fn ($config, $host) => $config->set('WP_REDIS_HOST', $host),
+    fn ($config) => $config->set('WP_REDIS_DISABLED', true),
+);
+```
 
 #### `apply(): void`
 Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first.

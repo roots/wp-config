@@ -304,6 +304,50 @@ describe('when', function () {
         expect($this->config->get('CONDITION_CALLBACK'))->toBeTrue();
     });
 
+    it('passes the condition value to the callback', function () {
+        $this->config->when('yes', fn ($config, $value) => $config->set('WHEN_VALUE', $value));
+
+        expect($this->config->get('WHEN_VALUE'))->toBe('yes');
+    });
+
+    it('treats any falsy value as false', function (mixed $condition) {
+        $this->config->when($condition, fn ($config) => $config->set('WHEN_FALSY', true));
+
+        expect($this->config->has('WHEN_FALSY'))->toBeFalse();
+    })->with([[null], [''], [0], ['0'], [[]]]);
+
+    it('runs the default callback when the condition is falsy', function () {
+        $this->config->when(
+            fn () => null,
+            fn ($config) => $config->set('WHEN_BRANCH', 'then'),
+            fn ($config, $value) => $config->set('WHEN_BRANCH', ['else', $value]),
+        );
+
+        expect($this->config->get('WHEN_BRANCH'))->toBe(['else', null]);
+    });
+
+    it('does not run the default callback when the condition is truthy', function () {
+        $this->config->when(
+            true,
+            fn ($config) => $config->set('WHEN_BRANCH', 'then'),
+            fn ($config) => $config->set('WHEN_BRANCH', 'else'),
+        );
+
+        expect($this->config->get('WHEN_BRANCH'))->toBe('then');
+    });
+
+    it('only calls a Closure condition', function (mixed $condition) {
+        $this->config->when($condition, fn ($config, $value) => $config->set('WHEN_CALLABLE', $value));
+
+        expect($this->config->get('WHEN_CALLABLE'))->toBe($condition);
+    })->with([['strtoupper'], [[TestEnv::class, 'cleanup']]]);
+
+    it('returns the same instance whatever the callbacks return', function (mixed $condition) {
+        $result = $this->config->when($condition, fn () => 'then', fn () => 'else');
+
+        expect($result)->toBe($this->config);
+    })->with([[true], [false]]);
+
     it('passes config instance to closure condition', function () {
         $this->config->set('CHECK_KEY', 'yes');
 

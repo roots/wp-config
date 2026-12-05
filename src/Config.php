@@ -8,6 +8,7 @@ use Closure;
 use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
+use Roots\WPConfig\Exceptions\LazyValueException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
 use Roots\WPConfig\Exceptions\ReservedHookException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
@@ -23,6 +24,8 @@ class Config
 
     /**
      * In-memory map of config keys to values before apply().
+     *
+     * Values may be closures, which are resolved when read.
      *
      * @var array<string, mixed>
      */
@@ -41,6 +44,20 @@ class Config
      * @var array<string, true>
      */
     protected array $required = [];
+
+    /**
+     * Keys being resolved, to detect lazy values that depend on themselves.
+     *
+     * @var array<string, true>
+     */
+    protected array $resolving = [];
+
+    /**
+     * Lazy values resolved while apply() runs, so each closure is called once.
+     *
+     * @var array<string, mixed>|null
+     */
+    protected ?array $resolved = null;
 
     /**
      * Whether apply() has defined the constants.
@@ -93,14 +110,20 @@ class Config
      * overwrite the previous value. This is intentional for use in `when()`
      * blocks where environment-specific values override defaults.
      *
+     * A closure value is lazy: it's called with the Config instance when read,
+     * so it can depend on values set later, including in `before_apply` hooks.
+     * To use a closure itself as a constant's value, wrap it:
+     * `set('KEY', fn () => $closure)`.
+     *
      * Conflicts with constants that are already defined are checked by `apply()`.
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function set(string|array $key, mixed $value = null): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if (is_array($key)) {
             return $this->setMany($key);
@@ -123,10 +146,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function setDefault(string|array $key, mixed $value = null): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if (is_array($key)) {
             foreach ($key as $name => $item) {
@@ -162,7 +186,7 @@ class Config
      * Set a configuration value from an environment variable.
      *
      * Reads the variable with `getEnv()`. If it isn't set, the default value
-     * is used as-is.
+     * is used as-is, so a closure default is a lazy value, as with `set()`.
      *
      * If $key is an array, each integer-keyed entry is a variable name that
      * uses $default, and each string-keyed entry maps a variable name to its
@@ -172,10 +196,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function env(string|array $key, mixed $default = null): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if (is_array($key)) {
             return $this->envMany($key, $default);
@@ -187,8 +212,9 @@ class Config
     }
 
     /**
-     * Get a configuration value.
+     * Get a configuration value, resolving a lazy value.
      *
+     * @throws LazyValueException
      * @throws UndefinedConfigKeyException
      */
     public function get(string $key, mixed $default = null): mixed
@@ -201,7 +227,37 @@ class Config
             throw new UndefinedConfigKeyException("'{$key}' has not been defined. Use `set('{$key}', ...)` first.");
         }
 
-        return $this->configMap[$key];
+        $value = $this->configMap[$key];
+
+        if ($this->applied || ! $value instanceof Closure) {
+            return $value;
+        }
+
+        if ($this->resolved !== null && array_key_exists($key, $this->resolved)) {
+            return $this->resolved[$key];
+        }
+
+        if (isset($this->resolving[$key])) {
+            throw new LazyValueException(
+                'Lazy config values depend on themselves: '
+                . implode(' -> ', [...array_keys($this->resolving), $key])
+                . '.',
+            );
+        }
+
+        $this->resolving[$key] = true;
+
+        try {
+            $value = $value($this);
+        } finally {
+            unset($this->resolving[$key]);
+        }
+
+        if ($this->resolved !== null) {
+            $this->resolved[$key] = $value;
+        }
+
+        return $value;
     }
 
     /**
@@ -213,13 +269,21 @@ class Config
     }
 
     /**
-     * Get all configuration values.
+     * Get all configuration values, with lazy values resolved.
      *
      * @return array<string, mixed>
+     *
+     * @throws LazyValueException
      */
     public function all(): array
     {
-        return $this->configMap;
+        $values = [];
+
+        foreach (array_keys($this->configMap) as $key) {
+            $values[$key] = $this->get($key);
+        }
+
+        return $values;
     }
 
     /**
@@ -232,10 +296,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function required(string|array $keys): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         foreach ((array) $keys as $key) {
             $this->required[$this->assertKey($key)] = true;
@@ -296,18 +361,20 @@ class Config
     /**
      * Define all configuration values.
      *
-     * Runs `before_apply` hooks, checks required values and conflicts with
-     * constants that are already defined, defines the constants, and then runs
-     * `after_apply` hooks. Nothing is defined if a check fails. Once it
-     * succeeds, the config can't be changed or applied again.
+     * Runs `before_apply` hooks, resolves lazy values, checks required values
+     * and conflicts with constants that are already defined, defines the
+     * constants, and then runs `after_apply` hooks. Nothing is defined if a
+     * check fails. Once it succeeds, the config can't be changed or applied
+     * again.
      *
+     * @throws LazyValueException
      * @throws ConfigAlreadyAppliedException
      * @throws ConstantAlreadyDefinedException
      * @throws MissingConfigException
      */
     public function apply(): void
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if ($this->applying) {
             throw new ConfigAlreadyAppliedException('`apply()` is already running and can\'t be called from a hook.');
@@ -317,10 +384,12 @@ class Config
 
         try {
             $this->runHooks('before_apply');
-            $this->assertRequiredValues();
-            $this->assertNoConflicts();
+            $this->resolved = [];
+            $values = $this->all();
+            $this->assertRequiredValues($values);
+            $this->assertNoConflicts($values);
 
-            foreach ($this->configMap as $key => $value) {
+            foreach ($values as $key => $value) {
                 if (defined($key)) {
                     continue;
                 }
@@ -328,9 +397,11 @@ class Config
                 define($key, $value);
             }
 
+            $this->configMap = $values;
             $this->applied = true;
         } finally {
             $this->applying = false;
+            $this->resolved = null;
         }
 
         $this->runHooks('after_apply');
@@ -354,12 +425,14 @@ class Config
     /**
      * Ensure every required value is set and not `null` or `''`.
      *
+     * @param array<string, mixed> $values
+     *
      * @throws MissingConfigException
      */
-    protected function assertRequiredValues(): void
+    protected function assertRequiredValues(array $values): void
     {
         $missing = array_filter(array_keys($this->required), fn (string $key) => in_array(
-            $this->configMap[$key] ?? null,
+            $values[$key] ?? null,
             [null, ''],
             true,
         ));
@@ -372,19 +445,21 @@ class Config
     /**
      * Ensure no value conflicts with a constant that's already defined.
      *
+     * @param array<string, mixed> $values
+     *
      * @throws ConstantAlreadyDefinedException
      */
-    protected function assertNoConflicts(): void
+    protected function assertNoConflicts(array $values): void
     {
         $conflicts = array_filter(
-            array_keys($this->configMap),
-            fn (string $key) => $this->isConstantDefined($key) && constant($key) !== $this->configMap[$key],
+            array_keys($values),
+            fn (string $key) => $this->isConstantDefined($key) && constant($key) !== $values[$key],
         );
 
         if ($conflicts !== []) {
             throw new ConstantAlreadyDefinedException(
                 'Constants already defined with different values: '
-                . implode(', ', array_map($this->describeConflict(...), $conflicts))
+                . implode(', ', array_map(fn (string $key) => $this->describeConflict($key, $values[$key]), $conflicts))
                 . '. Use `setDefault()` instead of `set()` to keep an existing value.',
             );
         }
@@ -449,15 +524,23 @@ class Config
     }
 
     /**
-     * Ensure apply() hasn't defined the constants yet.
+     * Ensure the config can be changed: apply() hasn't defined the constants
+     * yet, and no lazy value is being resolved.
      *
      * @throws ConfigAlreadyAppliedException
+     * @throws LazyValueException
      */
-    protected function assertNotApplied(): void
+    protected function assertCanChange(): void
     {
         if ($this->applied) {
             throw new ConfigAlreadyAppliedException(
                 'Config has already been applied, so it can\'t be changed or applied again.',
+            );
+        }
+
+        if ($this->resolving !== []) {
+            throw new LazyValueException(
+                "Lazy value '" . array_key_last($this->resolving) . "' can't change the config.",
             );
         }
     }
@@ -467,10 +550,10 @@ class Config
      *
      * Values are left out, since they may be secrets.
      */
-    protected function describeConflict(string $key): string
+    protected function describeConflict(string $key, mixed $value): string
     {
         $defined = get_debug_type(constant($key));
-        $configured = get_debug_type($this->configMap[$key]);
+        $configured = get_debug_type($value);
 
         return $defined === $configured ? $key : "{$key} (defined as {$defined}, set as {$configured})";
     }

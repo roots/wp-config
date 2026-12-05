@@ -25,6 +25,7 @@ $config
 - Fluent API for clean, chainable configuration
 - Built-in environment variable loading via `vlucas/phpdotenv`
 - Conditional configuration with `when()`
+- Lazy values, resolved when read or applied
 - Instance-scoped hook system for extensible configuration
 
 ## Support us
@@ -96,6 +97,24 @@ $config
     ->env('DB_HOST', 'localhost')
     ->apply();
 ```
+
+### Lazy values
+
+A closure passed to `set()` is a lazy value. It's called with the Config instance when the value is read, including when `apply()` defines the constants, so it reflects values set later, even in `before_apply` hooks:
+
+```php
+$config
+    ->env('WP_HOME')
+    ->set('WP_CONTENT_URL', fn ($config) => $config->get('WP_HOME') . '/content');
+```
+
+Closures passed to `setDefault()` are lazy too, and so is a closure default for `env()`, for values that are usually derived but can be overridden from the environment:
+
+```php
+$config->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp');
+```
+
+Before `apply()`, each read calls the closure again, since the values it depends on can still change. `apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
 
 ### Hook system
 
@@ -233,6 +252,7 @@ $config->addAction('before_apply', function($config) { ... });
 - `Config::remove()` has been removed. Use `when()` blocks to conditionally set values instead.
 - `set()` now overwrites previous values for the same key (useful in `when()` blocks for overriding defaults).
 - `before_apply` and `after_apply` are fired only by `apply()`; firing them with `doAction()` throws.
+- Closures passed to `set()`, or as `env()` defaults, are now lazy values instead of being defined as the constant's value.
 - `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
 
 ## API reference
@@ -249,10 +269,10 @@ Creates a new Config instance with a fluent-friendly named constructor.
 Loads environment variables from .env files.
 
 #### `set(string|array $key, mixed $value = null): static`
-Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `InvalidConfigKeyException` if the key isn't a valid constant name.
+Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. A closure value is a [lazy value](#lazy-values). Throws `InvalidConfigKeyException` if the key isn't a valid constant name.
 
 #### `setDefault(string|array $key, mixed $value = null): static`
-Sets a configuration value only if it isn't already set, even to `null`, so a later `set()` can override it. If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
+Sets a configuration value only if it isn't already set, even to `null`, so a later `set()` can override it. A closure value is a [lazy value](#lazy-values). If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
 
 ```php
 $config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));
@@ -261,18 +281,18 @@ $config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE'
 Packages should set defaults in a `before_apply` hook, which runs after the site's config, so the site's values win.
 
 #### `env(string|array $key, mixed $default = null): static`
-Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set. Throws `InvalidConfigKeyException` if a name isn't a valid constant name.
+Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set; a closure default is a [lazy value](#lazy-values). Throws `InvalidConfigKeyException` if a name isn't a valid constant name.
 
 Pass an array to read several variables. Use a string key to give one its own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
 
 #### `get(string $key, mixed $default = null): mixed`
-Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided.
+Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided. Resolves lazy values, and throws `LazyValueException` if they depend on themselves.
 
 #### `has(string $key): bool`
 Returns whether a configuration value is set, even if it's `null`.
 
 #### `all(): array`
-Returns all configuration values, keyed by name.
+Returns all configuration values, keyed by name, with lazy values resolved.
 
 #### `required(string|array $keys): static`
 Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later. It checks config values, not constants defined elsewhere unless `setDefault()` picked them up. Don't require values that can legitimately be empty, such as a local `DB_PASSWORD`:
@@ -295,7 +315,7 @@ $config->when(
 ```
 
 #### `apply(): void`
-Applies all configuration values by defining constants. Runs `before_apply` hooks first and `after_apply` hooks after. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. Once `apply()` succeeds, the config can't be changed or applied again; doing so throws `ConfigAlreadyAppliedException`.
+Applies all configuration values by defining constants. Runs `before_apply` hooks first, then resolves lazy values, and runs `after_apply` hooks after. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. Once `apply()` succeeds, the config can't be changed or applied again; doing so throws `ConfigAlreadyAppliedException`.
 
 #### `addAction(string $tag, callable $callback, int $priority = 10): static`
 Adds a hook callback that can be executed later with `doAction()`, or by `apply()` for `before_apply` and `after_apply`. Returns `$this` for chaining.
@@ -310,6 +330,7 @@ These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can ca
 - `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, or calling `apply()` from a hook while it runs
 - `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
+- `LazyValueException`: Thrown when lazy values depend on themselves or try to change the config
 - `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `ReservedHookException`: Thrown when `doAction()` is called with `before_apply` or `after_apply`
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default

@@ -92,11 +92,12 @@ class Config
      */
     public function set(string|array $key, mixed $value = null): static
     {
+        $this->assertNotApplied();
+
         if (is_array($key)) {
             return $this->setMany($key);
         }
 
-        $this->assertNotApplied();
         $this->assertKey($key);
 
         $this->configMap[$key] = $value;
@@ -117,6 +118,8 @@ class Config
      */
     public function setDefault(string|array $key, mixed $value = null): static
     {
+        $this->assertNotApplied();
+
         if (is_array($key)) {
             foreach ($key as $name => $item) {
                 $this->setDefault($this->assertMapKey('setDefault', $name, $item), $item);
@@ -125,7 +128,6 @@ class Config
             return $this;
         }
 
-        $this->assertNotApplied();
         $this->assertKey($key);
 
         if (! array_key_exists($key, $this->configMap)) {
@@ -160,10 +162,13 @@ class Config
      *
      * @param string|array<array-key, mixed> $key
      *
+     * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
      */
     public function env(string|array $key, mixed $default = null): static
     {
+        $this->assertNotApplied();
+
         if (is_array($key)) {
             return $this->envMany($key, $default);
         }
@@ -311,11 +316,13 @@ class Config
     {
         $this->assertNotApplied();
 
-        if (! $this->beforeApplyFired) {
-            $this->doAction('before_apply');
+        try {
+            if (! $this->beforeApplyFired) {
+                $this->doAction('before_apply');
+            }
+        } finally {
+            $this->beforeApplyFired = false;
         }
-
-        $this->beforeApplyFired = false;
 
         $missing = array_filter(array_keys($this->required), fn (string $key) => in_array(
             $this->configMap[$key] ?? null,

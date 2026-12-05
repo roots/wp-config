@@ -227,6 +227,7 @@ $config->addAction('before_apply', function($config) { ... });
 
 - `Config::remove()` has been removed. Use `when()` blocks to conditionally set values instead.
 - `set()` now overwrites previous values for the same key (useful in `when()` blocks for overriding defaults).
+- `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
 
 ## API reference
 

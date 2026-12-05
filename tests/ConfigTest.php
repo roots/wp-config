@@ -679,6 +679,10 @@ describe('after apply', function () {
         'setDefault' => [fn (Config $config) => $config->setDefault('APPLIED_LATE', 'value')],
         'required' => [fn (Config $config) => $config->required('APPLIED_LATE')],
         'apply' => [fn (Config $config) => $config->apply()],
+        'empty set array' => [fn (Config $config) => $config->set([])],
+        'set list' => [fn (Config $config) => $config->set(['APPLIED_LATE'])],
+        'empty setDefault array' => [fn (Config $config) => $config->setDefault([])],
+        'empty env array' => [fn (Config $config) => $config->env([])],
     ])->throws(ConfigAlreadyAppliedException::class);
 
     it('can still be read', function () {
@@ -784,6 +788,25 @@ describe('hooks', function () {
 
         expect($count)->toBe(1);
         expect(defined('DOUBLE_FIRE_TEST'))->toBeTrue();
+    });
+
+    it('runs before_apply hooks again when apply() is retried after a hook throws', function () {
+        $fail = true;
+
+        $this->config->addAction('before_apply', function ($config) use (&$fail) {
+            if ($fail) {
+                throw new RuntimeException('hook failed');
+            }
+
+            $config->set('RETRY_HOOK', 'value');
+        });
+
+        expect(fn () => $this->config->apply())->toThrow(RuntimeException::class, 'hook failed');
+
+        $fail = false;
+        $this->config->apply();
+
+        expect(RETRY_HOOK)->toBe('value');
     });
 
     it('fires before_apply again when apply() is retried after a failure', function () {

@@ -244,6 +244,13 @@ Loads environment variables from .env files.
 #### `set(string|array $key, mixed $value = null): static`
 Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `ConstantAlreadyDefinedException` if a PHP constant with that name already exists, and `InvalidConfigKeyException` if the key isn't a valid constant name.
 
+#### `setDefault(string|array $key, mixed $value = null): static`
+Sets a configuration value only if it isn't already set, so a later `set()` can override it. If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
+
+```php
+$config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));
+```
+
 #### `env(string|array $key, mixed $default = null): static`
 Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set. Throws `InvalidConfigKeyException` if a name isn't a valid constant name.
 

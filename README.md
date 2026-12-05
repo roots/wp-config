@@ -259,7 +259,7 @@ Returns whether a configuration value is set, even if it's `null`.
 Returns all configuration values, keyed by name.
 
 #### `required(string|array $keys): static`
-Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later:
+Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later. It checks config values, not constants defined elsewhere, so don't require values that can legitimately be empty, such as a local `DB_PASSWORD`:
 
 ```php
 $config
@@ -292,8 +292,8 @@ Executes all callbacks registered for the specified hook. Returns `$this` for ch
 These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
 
 - `ConstantAlreadyDefinedException`: Thrown when attempting to redefine a constant
-- `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
+- `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default
 
 ## Full example

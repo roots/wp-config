@@ -506,8 +506,8 @@ describe('bootstrapEnv', function () {
 describe('required', function () {
     it('throws listing every missing, null or empty value', function () {
         $this->config
-            ->set(['REQ_SET' => 'yes', 'REQ_FALSE' => false, 'REQ_EMPTY' => '', 'REQ_NULL' => null])
-            ->required(['REQ_SET', 'REQ_FALSE', 'REQ_EMPTY'])
+            ->set(['REQ_SET' => 'yes', 'REQ_FALSE' => false, 'REQ_ZERO' => 0, 'REQ_EMPTY' => '', 'REQ_NULL' => null])
+            ->required(['REQ_SET', 'REQ_FALSE', 'REQ_ZERO', 'REQ_EMPTY'])
             ->required('REQ_NULL')
             ->required('REQ_MISSING')
             ->apply();
@@ -529,6 +529,16 @@ describe('required', function () {
 
         expect(REQ_LATER)->toBe('set');
         expect(REQ_FROM_HOOK)->toBe('set');
+    });
+
+    it('checks after before_apply was fired manually', function () {
+        $this->config
+            ->required('REQ_MANUAL')
+            ->addAction('before_apply', fn ($config) => $config->set('REQ_MANUAL', 'set'))
+            ->doAction('before_apply')
+            ->apply();
+
+        expect(REQ_MANUAL)->toBe('set');
     });
 
     it('rejects invalid keys', function () {

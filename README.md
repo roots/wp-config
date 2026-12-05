@@ -258,6 +258,15 @@ Returns whether a configuration value is set, even if it's `null`.
 #### `all(): array`
 Returns all configuration values, keyed by name.
 
+#### `required(string|array $keys): static`
+Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later. It checks config values, not constants defined elsewhere. Don't require values that can legitimately be empty, such as a local `DB_PASSWORD`:
+
+```php
+$config
+    ->env(['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'WP_HOME'])
+    ->required(['DB_NAME', 'DB_USER', 'WP_HOME']);
+```
+
 #### `when(mixed $condition, callable $callback, ?callable $default = null): static`
 Runs `$callback` when the condition is truthy, or `$default` when it isn't. The condition can be any value, or a Closure that receives the Config instance. Callbacks receive the Config instance and the condition's value. Their return values are ignored, and `when()` always returns the Config instance:
 
@@ -284,6 +293,7 @@ These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can ca
 
 - `ConstantAlreadyDefinedException`: Thrown when attempting to redefine a constant
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
+- `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default
 
 ## Full example

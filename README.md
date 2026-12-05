@@ -468,7 +468,7 @@ If `config.php` (or `config/application.php`) ends by loading `wp-settings.php`,
 - `Config::remove()` has been removed. Use `when()` blocks to set values conditionally.
 - `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
 - Closures passed to `set()` are lazy values instead of being defined as the constant's value.
-- Bedrock v1 trusted `X-Forwarded-Proto` from any client. The [full example](#full-example) trusts it only when `TRUST_PROXY_HEADERS` is set, so set it behind a load balancer or proxy.
+- Bedrock v1 trusted `X-Forwarded-Proto` from any client. The [full example](#full-example) trusts it only when `TRUST_PROXY_HEADERS` is set, so set it behind a load balancer or proxy that overwrites the header.
 
 ## API reference
 

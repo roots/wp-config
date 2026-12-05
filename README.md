@@ -159,17 +159,21 @@ $config
 
 ### Packages
 
-A package can't reach the Config instance a project creates. Instead, it registers a callback with `Config::extend()` from a Composer `autoload.files` script, and every new Config instance runs it. Extensions run before the project's config, so add a `before_apply` hook and use `setDefault()`, so the project's values win:
+A package can't reach the Config instance a project creates. Instead, it registers a callback with `Config::extend()` from a Composer `autoload.files` script, and every new Config instance runs it.
+
+Extensions run when the instance is created, before `bootstrapEnv()` loads `.env` files and before the project's config, so environment variables read there are empty. Do the work in a `before_apply` hook instead, and use `setDefault()` so the project's values win:
 
 ```php
 use Roots\WPConfig\Config;
 
 Config::extend(function (Config $config) {
     $config->addAction('before_apply', function (Config $config) {
-        $config->setDefault('COOKIE_DOMAIN', $config->getEnv('COOKIE_DOMAIN'));
+        $config->setDefault('COOKIE_DOMAIN', $config->getEnv('COOKIE_DOMAIN', false));
     });
 });
 ```
+
+A package's hooks are added first, so at the same priority they run before the project's own `before_apply` hooks. To override a package default from a hook, use `set()` rather than `setDefault()`.
 
 In tests, `Config::flushExtensions()` removes registered extensions.
 

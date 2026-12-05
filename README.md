@@ -320,6 +320,10 @@ $config
         function ($config, $url) {
             $dsn = parse_url($url);
 
+            if (! isset($dsn['host'])) {
+                throw new InvalidArgumentException('DATABASE_URL must look like mysql://user:password@host:3306/database.');
+            }
+
             $config->set([
                 'DB_NAME' => rawurldecode(ltrim($dsn['path'] ?? '', '/')),
                 'DB_USER' => rawurldecode($dsn['user'] ?? ''),
@@ -397,6 +401,8 @@ if (! defined('ABSPATH')) {
     define('ABSPATH', "{$webrootDir}/wp/");
 }
 ```
+
+`DATABASE_URL` replaces the `DB_*` values when it's set. Percent-encode special characters in the user and password, such as `@` as `%40`. Query parameters such as `?ssl-mode=REQUIRED` are ignored, so set `MYSQL_CLIENT_FLAGS` yourself for SSL.
 
 ## Upgrading from v1
 

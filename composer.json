@@ -34,6 +34,6 @@
   "prefer-stable": true,
   "require-dev": {
     "carthage-software/mago": "1.64.0",
-    "pestphp/pest": "^4.0"
+    "pestphp/pest": "^4.0 || ^5.0"
   }
 }

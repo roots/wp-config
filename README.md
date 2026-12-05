@@ -316,9 +316,16 @@ $config
         'DB_COLLATE' => '',
     ])
     ->when(
-        $config->getEnv('DATABASE_URL'),
-        function ($config, $url) {
-            $dsn = parse_url($url);
+        (bool) $config->getEnv('DATABASE_URL'),
+        function ($config) {
+            // Read the URL here, not through when(), to keep it out of stack traces
+            $dsn = parse_url($config->getEnv('DATABASE_URL'));
+
+            if (! isset($dsn['host'])) {
+                throw new InvalidArgumentException(
+                    'DATABASE_URL must look like mysql://user:password@host:3306/database. Percent-encode special characters in the user and password.',
+                );
+            }
 
             $config->set([
                 'DB_NAME' => rawurldecode(ltrim($dsn['path'] ?? '', '/')),
@@ -397,6 +404,8 @@ if (! defined('ABSPATH')) {
     define('ABSPATH', "{$webrootDir}/wp/");
 }
 ```
+
+`DATABASE_URL` replaces `DB_NAME`, `DB_USER`, `DB_PASSWORD` and `DB_HOST` when it's set. Percent-encode special characters in the user and password, such as `#`, `/` and `?`. Query parameters such as `?ssl-mode=REQUIRED` are ignored, so set `MYSQL_CLIENT_FLAGS` yourself for SSL. For a socket, use `DB_HOST` instead.
 
 ## Upgrading from v1
 

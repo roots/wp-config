@@ -845,6 +845,17 @@ describe('apply hooks', function () {
         expect($ran)->toBeFalse();
     });
 
+    it('keeps the config applied when an after_apply hook throws', function () {
+        $this->config->addAction('after_apply', fn () => throw new RuntimeException('hook failed'))->set(
+            'AFTER_APPLY_THROW',
+            'value',
+        );
+
+        expect(fn () => $this->config->apply())->toThrow(RuntimeException::class, 'hook failed');
+        expect(AFTER_APPLY_THROW)->toBe('value');
+        expect(fn () => $this->config->apply())->toThrow(ConfigAlreadyAppliedException::class);
+    });
+
     it('does not let after_apply hooks change the config', function () {
         $this->config->addAction('after_apply', fn ($config) => $config->set('AFTER_APPLY_SET', 'value'))->apply();
     })->throws(ConfigAlreadyAppliedException::class);

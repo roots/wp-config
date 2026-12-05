@@ -391,7 +391,7 @@ class Config
     }
 
     /**
-     * Name a conflicting constant, with both types when only the types differ.
+     * Name a conflicting constant, with both types when they differ.
      *
      * Values are left out, since they may be secrets.
      */

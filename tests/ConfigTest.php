@@ -541,6 +541,10 @@ describe('required', function () {
         expect(REQ_MANUAL)->toBe('set');
     });
 
+    it('still throws after before_apply was fired manually', function () {
+        $this->config->required('REQ_MANUAL_MISSING')->doAction('before_apply')->apply();
+    })->throws(MissingConfigException::class, 'REQ_MANUAL_MISSING');
+
     it('rejects invalid keys', function () {
         $this->config->required(['VALID', 'IN-VALID']);
     })->throws(InvalidConfigKeyException::class);

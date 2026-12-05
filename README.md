@@ -247,6 +247,8 @@ Sets a configuration value. Accepts a key/value pair or an associative array. Ov
 #### `env(string|array $key, mixed $default = null): static`
 Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set.
 
+Pass an array to read several variables. Use a string key to give one its own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
+
 #### `get(string $key, mixed $default = null): mixed`
 Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided.
 
@@ -292,8 +294,7 @@ $config
     /**
      * DB settings
      */
-    ->env(['DB_NAME', 'DB_USER', 'DB_PASSWORD'])
-    ->env('DB_HOST', 'localhost')
+    ->env(['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST' => 'localhost'])
     ->set([
         'DB_CHARSET' => 'utf8mb4',
         'DB_COLLATE' => '',

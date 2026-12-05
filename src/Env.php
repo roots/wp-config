@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Roots\WPConfig;
 
+use Closure;
 use Dotenv\Dotenv;
 use Dotenv\Repository\Adapter\EnvConstAdapter;
 use Dotenv\Repository\Adapter\PutenvAdapter;
+use Dotenv\Repository\Adapter\ServerConstAdapter;
 use Dotenv\Repository\RepositoryBuilder;
+use Dotenv\Repository\RepositoryInterface;
 
 final class Env
 {
+    /**
+     * Repository used to read environment variables.
+     */
+    private static ?RepositoryInterface $repository = null;
+
     /**
      * Load environment variables from `.env` files in a directory.
      *
@@ -41,7 +49,7 @@ final class Env
     /**
      * Read an environment variable.
      *
-     * Reads from `$_ENV` and then falls back to `getenv()`, and converts
+     * Reads `$_SERVER`, `$_ENV` and `getenv()`, like Laravel, and converts
      * values the same way as Laravel's `env()` helper:
      *
      * - `true` and `(true)` become `true`
@@ -51,17 +59,18 @@ final class Env
      * - surrounding quotes are removed
      * - anything else stays a string, so `0123` stays `'0123'`
      *
-     * The default is returned as-is, and only when the variable isn't set.
+     * The default is used only when the variable isn't set. A closure default
+     * is called to produce the value.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        $value = $_ENV[$key] ?? getenv($key);
+        $value = self::repository()->get($key);
 
-        if ($value === false) {
-            return $default;
+        if ($value === null) {
+            return $default instanceof Closure ? $default() : $default;
         }
 
-        return is_string($value) ? self::coerce($value) : $value;
+        return self::coerce($value);
     }
 
     /**
@@ -76,5 +85,18 @@ final class Env
             'null', '(null)' => null,
             default => preg_match('/\A([\'"])(.*)\1\z/s', $value, $matches) ? $matches[2] : $value,
         };
+    }
+
+    /**
+     * Get the repository used to read environment variables.
+     */
+    private static function repository(): RepositoryInterface
+    {
+        return self::$repository ??= RepositoryBuilder::createWithNoAdapters()
+            ->addAdapter(ServerConstAdapter::class)
+            ->addAdapter(EnvConstAdapter::class)
+            ->addAdapter(PutenvAdapter::class)
+            ->immutable()
+            ->make();
     }
 }

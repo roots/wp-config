@@ -90,10 +90,23 @@ class Config
     }
 
     /**
+     * Read an environment variable without setting a configuration value.
+     *
+     * Use this instead of reading `$_ENV` directly, which is empty for
+     * variables from the real environment when PHP's `variables_order`
+     * setting excludes `E`, as php.ini-production does. Values are converted
+     * the same way as Laravel's `env()` helper. See `Env::get()`.
+     */
+    public function getEnv(string $key, mixed $default = null): mixed
+    {
+        return Env::get($key, $default);
+    }
+
+    /**
      * Set a configuration value from an environment variable.
      *
-     * Reads from `$_ENV` and then falls back to `getenv()`. If the environment
-     * variable is not defined, the default value will be used.
+     * Reads the variable with `getEnv()`. If it isn't set, the default value
+     * is used as-is.
      *
      * If $key is an array, it will be treated as an indexed array of
      * environment variable names.
@@ -106,7 +119,7 @@ class Config
             return $this->envMany($key, $default);
         }
 
-        return $this->set($key, Env::get($key, $default));
+        return $this->set($key, Env::get($key, fn () => $default));
     }
 
     /**

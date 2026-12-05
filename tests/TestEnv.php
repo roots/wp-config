@@ -49,6 +49,24 @@ final class TestEnv
     }
 
     /**
+     * Set a variable in `$_ENV` only.
+     */
+    public static function envConst(string $key, string $value): void
+    {
+        $_ENV[$key] = $value;
+        self::$keys[] = $key;
+    }
+
+    /**
+     * Set a variable in `$_SERVER` only.
+     */
+    public static function server(string $key, string $value): void
+    {
+        $_SERVER[$key] = $value;
+        self::$keys[] = $key;
+    }
+
+    /**
      * Remove a variable from the process environment, `$_ENV` and `$_SERVER`.
      */
     public static function forget(string $key): void

@@ -87,6 +87,52 @@ describe('get', function () {
     });
 });
 
+describe('getEnv', function () {
+    it('reads variables that are only in the real process environment', function () {
+        TestEnv::real('GETENV_REAL', 'from process');
+
+        expect($_ENV)->not->toHaveKey('GETENV_REAL');
+        expect($this->config->getEnv('GETENV_REAL'))->toBe('from process');
+    });
+
+    it('reads variables that are only in $_ENV', function () {
+        TestEnv::envConst('GETENV_ENV_CONST', 'from env');
+
+        expect(getenv('GETENV_ENV_CONST'))->toBeFalse();
+        expect($this->config->getEnv('GETENV_ENV_CONST'))->toBe('from env');
+    });
+
+    it('reads variables that are only in $_SERVER', function () {
+        TestEnv::server('GETENV_SERVER', 'true');
+
+        expect($this->config->getEnv('GETENV_SERVER'))->toBeTrue();
+    });
+
+    it('reads variables loaded from .env', function () {
+        withDotEnv($this->config, "GETENV_DOTENV=from_file\n");
+
+        expect($this->config->getEnv('GETENV_DOTENV'))->toBe('from_file');
+    });
+
+    it('uses the default only when the variable is not set', function () {
+        TestEnv::real('GETENV_EMPTY', '');
+
+        expect($this->config->getEnv('GETENV_UNSET', 'default'))->toBe('default');
+        expect($this->config->getEnv('GETENV_EMPTY', 'default'))->toBe('');
+    });
+
+    it('calls a closure default', function () {
+        expect($this->config->getEnv('GETENV_UNSET', fn () => 'computed'))->toBe('computed');
+    });
+
+    it('does not set a config value', function () {
+        TestEnv::real('GETENV_NO_SET', 'value');
+        $this->config->getEnv('GETENV_NO_SET');
+
+        expect(fn () => $this->config->get('GETENV_NO_SET'))->toThrow(UndefinedConfigKeyException::class);
+    });
+});
+
 describe('env', function () {
     it('loads env variables with defaults', function () {
         withDotEnv($this->config);
@@ -155,6 +201,12 @@ describe('env', function () {
 
         expect($this->config->env('ENV_EMPTY', 'default')->get('ENV_EMPTY'))->toBe('');
         expect($this->config->env('ENV_UNSET', 'default')->get('ENV_UNSET'))->toBe('default');
+    });
+
+    it('stores a closure default as-is', function () {
+        $default = fn () => 'computed';
+
+        expect($this->config->env('ENV_CLOSURE_DEFAULT', $default)->get('ENV_CLOSURE_DEFAULT'))->toBe($default);
     });
 
     it('does not coerce non-env defaults', function () {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Roots\WPConfig\Config;
 use Roots\WPConfig\Env;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
+use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
 /**
@@ -66,6 +67,28 @@ describe('set', function () {
         define('EXISTING_CONSTANT', 'original');
         $this->config->set('EXISTING_CONSTANT', 'new');
     })->throws(ConstantAlreadyDefinedException::class);
+});
+
+describe('key validation', function () {
+    it('rejects a list where a map was intended', function () {
+        $this->config->set(['SAVEQUERIES' => true, 'WP_DEBUG', true]);
+    })->throws(
+        InvalidConfigKeyException::class,
+        "got integer key 0 ('WP_DEBUG'). Did you write ['KEY', value] instead of ['KEY' => value]?",
+    );
+
+    it('rejects names that are not valid constant names', function (string $key) {
+        expect(fn () => $this->config->set($key, true))->toThrow(InvalidConfigKeyException::class);
+        expect(fn () => $this->config->env($key))->toThrow(InvalidConfigKeyException::class);
+    })->with(['', '1ABC', 'WITH SPACE', 'WITH-DASH', 'Foo\\BAR']);
+
+    it('rejects env list entries that are not names', function (mixed $entry) {
+        $this->config->env([$entry]);
+    })->with([[['NESTED']], [123], [null]])->throws(InvalidConfigKeyException::class);
+
+    it('accepts valid constant names', function (string $key) {
+        expect($this->config->set($key, true)->has($key))->toBeTrue();
+    })->with(['WP_DEBUG', '_PRIVATE', 'lower_case', 'A1']);
 });
 
 describe('get', function () {

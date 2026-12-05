@@ -242,10 +242,10 @@ Creates a new Config instance with a fluent-friendly named constructor.
 Loads environment variables from .env files.
 
 #### `set(string|array $key, mixed $value = null): static`
-Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `ConstantAlreadyDefinedException` if a PHP constant with that name already exists.
+Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `ConstantAlreadyDefinedException` if a PHP constant with that name already exists, and `InvalidConfigKeyException` if the key isn't a valid constant name.
 
 #### `env(string|array $key, mixed $default = null): static`
-Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set.
+Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set. Throws `InvalidConfigKeyException` if a name isn't a valid constant name.
 
 Pass an array to read several variables. Use a string key to give one its own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
 
@@ -281,6 +281,7 @@ Executes all callbacks registered for the specified hook. Returns `$this` for ch
 ### Exceptions
 
 - `ConstantAlreadyDefinedException`: Thrown when attempting to redefine a constant
+- `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default
 
 ## Full example

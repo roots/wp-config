@@ -253,11 +253,12 @@ WP_HOME=https://example.test
 DB_NAME=example
 DB_USER=example
 DB_PASSWORD=secret
-# Or instead of DB_*: DATABASE_URL=mysql://user:password@localhost:3306/example
 # DB_HOST=localhost
 # DB_PREFIX=wp_
+# Or instead of DB_NAME, DB_USER, DB_PASSWORD and DB_HOST:
+# DATABASE_URL=mysql://user:password@localhost:3306/example
 
-# Set only if every request reaches PHP through a proxy that sets X-Forwarded-Proto
+# Set only if every request reaches PHP through a proxy that overwrites X-Forwarded-Proto
 # TRUST_PROXY_HEADERS=true
 
 AUTH_KEY='generateme'
@@ -374,7 +375,7 @@ $config
     /**
      * Detect HTTPS behind a reverse proxy or load balancer. Clients can send
      * X-Forwarded-Proto themselves, so trust it only when TRUST_PROXY_HEADERS
-     * says every request comes through the proxy.
+     * says every request comes through a proxy that overwrites it.
      */
     ->when(
         $config->getEnv('TRUST_PROXY_HEADERS') && ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null) === 'https',
@@ -437,7 +438,7 @@ $config
 
 ### Replace Dotenv and `oscarotero/env`
 
-`bootstrapEnv()` replaces the Dotenv setup, including the check for `.env` and `.env.local`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`.
+`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`.
 
 Use `required()` in place of `$dotenv->required()`, but note that it also rejects `''`, so don't require values that can be empty, such as a local `DB_PASSWORD`.
 
@@ -451,12 +452,11 @@ Config::define('DB_HOST', env('DB_HOST') ?: 'localhost');
 $config->env('DB_HOST', 'localhost');
 ```
 
-Values are converted [like Laravel's `env()`](#environment-variables), which differs from Bedrock v1's `oscarotero/env` settings:
+Values are read and converted [like Laravel's `env()`](#environment-variables), which differs from Bedrock v1's `oscarotero/env` settings:
 
 - Digit-only values such as `0123` stay strings. v1's `CONVERT_INT` turned them into integers. WordPress casts the numeric constants it reads, such as `WP_POST_REVISIONS`; cast values your own code needs as numbers.
 - `empty` and the parenthesized forms such as `(true)` are converted.
-- `$_SERVER` is read first.
-- `.env.local` loads even when there's no `.env`.
+- v1 read only `getenv()`, preferring the PHP process's environment over web server variables. v2 reads `$_SERVER` and `$_ENV` first, so a variable set both ways may resolve differently.
 
 ### Move `wp-settings.php`
 
@@ -468,6 +468,7 @@ If `config.php` (or `config/application.php`) ends by loading `wp-settings.php`,
 - `Config::remove()` has been removed. Use `when()` blocks to set values conditionally.
 - `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
 - Closures passed to `set()` are lazy values instead of being defined as the constant's value.
+- Bedrock v1 trusted `X-Forwarded-Proto` from any client. The [full example](#full-example) trusts it only when `TRUST_PROXY_HEADERS` is set, so set it behind a load balancer or proxy.
 
 ## API reference
 

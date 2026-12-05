@@ -86,7 +86,7 @@ class Config
          */
         protected string $rootDir,
     ) {
-        foreach (static::$extensions as $extension) {
+        foreach (self::$extensions as $extension) {
             $extension($this);
         }
     }
@@ -111,7 +111,7 @@ class Config
      */
     public static function extend(callable $extension): void
     {
-        static::$extensions[] = $extension;
+        self::$extensions[] = $extension;
     }
 
     /**
@@ -119,7 +119,7 @@ class Config
      */
     public static function flushExtensions(): void
     {
-        static::$extensions = [];
+        self::$extensions = [];
     }
 
     /**

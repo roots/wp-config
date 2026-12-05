@@ -166,6 +166,7 @@ class Config
      *
      * The condition can be any value, or a closure that receives the Config
      * instance. Callbacks receive the Config instance and the condition's value.
+     * Their return values are ignored, so the chain always continues.
      */
     public function when(mixed $condition, callable $callback, ?callable $default = null): static
     {

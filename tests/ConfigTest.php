@@ -336,6 +336,18 @@ describe('when', function () {
         expect($this->config->get('WHEN_BRANCH'))->toBe('then');
     });
 
+    it('only calls a Closure condition', function (mixed $condition) {
+        $this->config->when($condition, fn ($config, $value) => $config->set('WHEN_CALLABLE', $value));
+
+        expect($this->config->get('WHEN_CALLABLE'))->toBe($condition);
+    })->with([['strtoupper'], [[TestEnv::class, 'cleanup']]]);
+
+    it('returns the same instance whatever the callbacks return', function (mixed $condition) {
+        $result = $this->config->when($condition, fn () => 'then', fn () => 'else');
+
+        expect($result)->toBe($this->config);
+    })->with([[true], [false]]);
+
     it('passes config instance to closure condition', function () {
         $this->config->set('CHECK_KEY', 'yes');
 

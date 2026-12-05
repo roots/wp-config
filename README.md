@@ -259,13 +259,13 @@ Returns whether a configuration value is set, even if it's `null`.
 Returns all configuration values, keyed by name.
 
 #### `when(mixed $condition, callable $callback, ?callable $default = null): static`
-Runs `$callback` when the condition is truthy, or `$default` when it isn't. The condition can be any value, or a Closure that receives the Config instance. Callbacks receive the Config instance and the condition's value:
+Runs `$callback` when the condition is truthy, or `$default` when it isn't. The condition can be any value, or a Closure that receives the Config instance. Callbacks receive the Config instance and the condition's value. Their return values are ignored, and `when()` always returns the Config instance:
 
 ```php
 $config->when(
-    $config->getEnv('DATABASE_URL'),
-    fn ($config, $url) => $config->set('DB_HOST', parse_url($url, PHP_URL_HOST)),
-    fn ($config) => $config->env('DB_HOST', 'localhost'),
+    $config->getEnv('REDIS_HOST'),
+    fn ($config, $host) => $config->set('WP_REDIS_HOST', $host),
+    fn ($config) => $config->set('WP_REDIS_DISABLED', true),
 );
 ```
 

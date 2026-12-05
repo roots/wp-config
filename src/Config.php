@@ -162,14 +162,23 @@ class Config
     }
 
     /**
-     * Conditionally execute configuration logic.
+     * Run a callback when a condition is truthy, or $default when it isn't.
+     *
+     * The condition can be any value, or a closure that receives the Config
+     * instance. Callbacks receive the Config instance and the condition's value.
      */
-    public function when(bool|Closure $condition, callable $callback): static
+    public function when(mixed $condition, callable $callback, ?callable $default = null): static
     {
-        $result = $condition instanceof Closure ? $condition($this) : $condition;
+        $value = $condition instanceof Closure ? $condition($this) : $condition;
 
-        if ($result) {
-            $callback($this);
+        if ($value) {
+            $callback($this, $value);
+
+            return $this;
+        }
+
+        if ($default !== null) {
+            $default($this, $value);
         }
 
         return $this;

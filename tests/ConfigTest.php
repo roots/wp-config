@@ -159,6 +159,48 @@ describe('all', function () {
     });
 });
 
+describe('setDefault', function () {
+    it('sets a value that is not set yet', function () {
+        $this->config->setDefault(['DEFAULT_A' => 'a', 'DEFAULT_B' => null]);
+
+        expect($this->config->all())->toBe(['DEFAULT_A' => 'a', 'DEFAULT_B' => null]);
+    });
+
+    it('does not overwrite a value that is already set', function () {
+        $this->config->set(['DEFAULT_SET' => 'user', 'DEFAULT_NULL' => null]);
+        $this->config->setDefault(['DEFAULT_SET' => 'default', 'DEFAULT_NULL' => 'default']);
+
+        expect($this->config->get('DEFAULT_SET'))->toBe('user');
+        expect($this->config->get('DEFAULT_NULL'))->toBeNull();
+    });
+
+    it('can be overridden by set() later', function () {
+        $this->config->setDefault('DEFAULT_LATER', 'default')->set('DEFAULT_LATER', 'user');
+
+        expect($this->config->get('DEFAULT_LATER'))->toBe('user');
+    });
+
+    it('keeps the value of a constant defined earlier', function () {
+        define('DEFAULT_PREDEFINED', 'local');
+
+        $this->config->setDefault('DEFAULT_PREDEFINED', 'production')->required('DEFAULT_PREDEFINED')->apply();
+
+        expect($this->config->get('DEFAULT_PREDEFINED'))->toBe('local');
+        expect(DEFAULT_PREDEFINED)->toBe('local');
+    });
+
+    it('rejects invalid keys', function (mixed $key) {
+        $this->config->setDefault($key);
+    })->with([['IN-VALID'], [['VALID' => 1, 'value']]])->throws(InvalidConfigKeyException::class);
+
+    it('names setDefault in the list-mistake error', function () {
+        $this->config->setDefault(['WP_DEBUG', true]);
+    })->throws(
+        InvalidConfigKeyException::class,
+        "setDefault() expects an array of KEY => value pairs, got integer key 0 ('WP_DEBUG')",
+    );
+});
+
 describe('getEnv', function () {
     it('reads variables that are only in the real process environment', function () {
         TestEnv::real('GETENV_REAL', 'from process');

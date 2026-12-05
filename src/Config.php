@@ -102,6 +102,35 @@ class Config
     }
 
     /**
+     * Set a configuration value only if it isn't already set.
+     *
+     * If a constant with the same name was defined earlier, for example by a
+     * host's prepend file or a test bootstrap, its value is kept instead.
+     *
+     * @param string|array<array-key, mixed> $key
+     *
+     * @throws InvalidConfigKeyException
+     */
+    public function setDefault(string|array $key, mixed $value = null): static
+    {
+        if (is_array($key)) {
+            foreach ($key as $name => $item) {
+                $this->setDefault($this->assertMapKey('setDefault', $name, $item), $item);
+            }
+
+            return $this;
+        }
+
+        $this->assertKey($key);
+
+        if (! array_key_exists($key, $this->configMap)) {
+            $this->configMap[$key] = $this->isConstantDefined($key) ? constant($key) : $value;
+        }
+
+        return $this;
+    }
+
+    /**
      * Read an environment variable without setting a configuration value.
      *
      * Use this instead of reading `$_ENV` directly, which is empty for
@@ -305,18 +334,28 @@ class Config
     protected function setMany(array $configMap): static
     {
         foreach ($configMap as $key => $value) {
-            if (is_int($key)) {
-                throw new InvalidConfigKeyException(
-                    "set() expects an array of KEY => value pairs, got integer key {$key} ("
-                    . (is_scalar($value) ? var_export($value, true) : get_debug_type($value))
-                    . "). Did you write ['KEY', value] instead of ['KEY' => value]?",
-                );
-            }
-
-            $this->set($key, $value);
+            $this->set($this->assertMapKey('set', $key, $value), $value);
         }
 
         return $this;
+    }
+
+    /**
+     * Ensure an array passed to set() or setDefault() is a KEY => value map.
+     *
+     * @throws InvalidConfigKeyException
+     */
+    protected function assertMapKey(string $method, int|string $key, mixed $value): string
+    {
+        if (is_string($key)) {
+            return $key;
+        }
+
+        throw new InvalidConfigKeyException(
+            "{$method}() expects an array of KEY => value pairs, got integer key {$key} ("
+            . (is_scalar($value) ? var_export($value, true) : get_debug_type($value))
+            . "). Did you write ['KEY', value] instead of ['KEY' => value]?",
+        );
     }
 
     /**

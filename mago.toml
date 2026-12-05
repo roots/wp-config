@@ -11,7 +11,7 @@ space-after-logical-not-unary-prefix-operator = true
 sort-uses = true
 
 [linter.rules]
-cyclomatic-complexity = { threshold = 30 } # measured per class; Config is a builder of many small methods
+cyclomatic-complexity = { threshold = 1000, method-threshold = 10 } # per method; a per-class score on a builder just counts methods
 function-name = { enabled = false } # test helpers use camelCase
 kan-defect = { enabled = false }
 literal-named-argument = { enabled = false } # too noisy with define(), etc.

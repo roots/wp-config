@@ -56,7 +56,7 @@ class Config
      *
      * @param array<int, string> $files
      */
-    public function bootstrapEnv(array $files = ['.env', '.env.local']): self
+    public function bootstrapEnv(array $files = ['.env', '.env.local']): static
     {
         Env::load($this->rootDir, $files);
 
@@ -72,7 +72,7 @@ class Config
      *
      * @throws ConstantAlreadyDefinedException
      */
-    public function set(string|array $key, mixed $value = null): self
+    public function set(string|array $key, mixed $value = null): static
     {
         if (is_array($key)) {
             return $this->setMany($key);
@@ -113,7 +113,7 @@ class Config
      *
      * @throws ConstantAlreadyDefinedException
      */
-    public function env(string|array $key, mixed $default = null): self
+    public function env(string|array $key, mixed $default = null): static
     {
         if (is_array($key)) {
             return $this->envMany($key, $default);
@@ -143,7 +143,7 @@ class Config
     /**
      * Conditionally execute configuration logic.
      */
-    public function when(bool|Closure $condition, callable $callback): self
+    public function when(bool|Closure $condition, callable $callback): static
     {
         $result = $condition instanceof Closure ? $condition($this) : $condition;
 
@@ -157,7 +157,7 @@ class Config
     /**
      * Add an action hook.
      */
-    public function addAction(string $tag, callable $callback, int $priority = 10): self
+    public function addAction(string $tag, callable $callback, int $priority = 10): static
     {
         $this->hooks[$tag][] = [
             'callback' => $callback,
@@ -170,7 +170,7 @@ class Config
     /**
      * Execute actions for a hook.
      */
-    public function doAction(string $tag, mixed ...$args): self
+    public function doAction(string $tag, mixed ...$args): static
     {
         if ($tag === 'before_apply') {
             $this->beforeApplyFired = true;
@@ -226,7 +226,7 @@ class Config
     /**
      * Set many configuration values from an associative array.
      */
-    protected function setMany(array $configMap): self
+    protected function setMany(array $configMap): static
     {
         foreach ($configMap as $key => $value) {
             $this->set($key, $value);
@@ -238,7 +238,7 @@ class Config
     /**
      * Set many configuration values from environment variables.
      */
-    protected function envMany(array $configMap, mixed $default): self
+    protected function envMany(array $configMap, mixed $default): static
     {
         foreach ($configMap as $key) {
             $this->env($key, $default);

@@ -238,28 +238,28 @@ Creates a new Config instance with the specified root directory.
 #### `make(string $rootDir): static`
 Creates a new Config instance with a fluent-friendly named constructor.
 
-#### `bootstrapEnv(): self`
+#### `bootstrapEnv(): static`
 Loads environment variables from .env files.
 
-#### `set(string|array $key, mixed $value = null): self`
+#### `set(string|array $key, mixed $value = null): static`
 Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `ConstantAlreadyDefinedException` if a PHP constant with that name already exists.
 
-#### `env(string|array $key, mixed $default = null): self`
+#### `env(string|array $key, mixed $default = null): static`
 Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set.
 
 #### `get(string $key, mixed $default = null): mixed`
 Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided.
 
-#### `when(bool|Closure $condition, callable $callback): self`
+#### `when(bool|Closure $condition, callable $callback): static`
 Conditionally executes configuration logic. The condition can be a boolean or a Closure that receives the Config instance.
 
 #### `apply(): void`
 Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first.
 
-#### `addAction(string $tag, callable $callback, int $priority = 10): self`
+#### `addAction(string $tag, callable $callback, int $priority = 10): static`
 Adds a hook callback that can be executed later with `doAction()`. Returns `$this` for chaining.
 
-#### `doAction(string $tag, ...$args): self`
+#### `doAction(string $tag, ...$args): static`
 Executes all callbacks registered for the specified hook. Returns `$this` for chaining.
 
 ### Exceptions

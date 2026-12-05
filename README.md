@@ -93,7 +93,7 @@ Use it instead of reading `$_ENV` directly. `$_ENV` is empty for variables from 
 | `"quoted"`, `'quoted'` | `quoted` |
 | anything else | the string as-is, so `0123` stays `'0123'` |
 
-Defaults aren't converted.
+Matching ignores case, so `TRUE` and `Null` are converted too. Defaults aren't converted.
 
 ### Conditional configuration
 
@@ -154,10 +154,10 @@ If a constant with that name was already defined, for example by a host's prepen
 ### Reading values
 
 ```php
-$config->get('WP_HOME');            // throws UndefinedConfigKeyException if it isn't set
+$config->get('WP_HOME');              // throws UndefinedConfigKeyException if it isn't set
 $config->get('WP_ENV', 'production'); // with a default
-$config->has('WP_HOME');            // true even if the value is null
-$config->all();                     // every value, with lazy values resolved
+$config->has('WP_HOME');              // true even if the value is null
+$config->all();                       // every value, with lazy values resolved
 ```
 
 ### Hooks
@@ -210,6 +210,7 @@ A Bedrock-style project with this structure:
 ├── composer.json
 ├── config.php          # WordPress configuration
 ├── .env
+├── wp-cli.yml          # path: public/wp
 ├── vendor/
 └── public/             # Document root
     ├── content/        # WP_CONTENT_DIR: mu-plugins, plugins, themes, uploads
@@ -226,6 +227,47 @@ A Bedrock-style project with this structure:
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 require_once dirname(__DIR__) . '/config.php';
 require_once ABSPATH . 'wp-settings.php';
+```
+
+`public/index.php` loads WordPress from its subdirectory:
+
+```php
+<?php
+
+define('WP_USE_THEMES', true);
+require __DIR__ . '/wp/wp-blog-header.php';
+```
+
+`wp-cli.yml` points WP-CLI at WordPress core, so `wp` works from the project root:
+
+```yaml
+path: public/wp
+```
+
+`.env`:
+
+```sh
+WP_ENV=development
+WP_HOME=https://example.test
+
+DB_NAME=example
+DB_USER=example
+DB_PASSWORD=secret
+# Or instead of DB_*: DATABASE_URL=mysql://user:password@localhost:3306/example
+# DB_HOST=localhost
+# DB_PREFIX=wp_
+
+# Set only if every request reaches PHP through a proxy that sets X-Forwarded-Proto
+# TRUST_PROXY_HEADERS=true
+
+AUTH_KEY='generateme'
+SECURE_AUTH_KEY='generateme'
+LOGGED_IN_KEY='generateme'
+NONCE_KEY='generateme'
+AUTH_SALT='generateme'
+SECURE_AUTH_SALT='generateme'
+LOGGED_IN_SALT='generateme'
+NONCE_SALT='generateme'
 ```
 
 `config.php`:
@@ -326,20 +368,16 @@ $config
         'WP_DEBUG_LOG' => true,
         'WP_DISABLE_FATAL_ERROR_HANDLER' => true,
         'SCRIPT_DEBUG' => true,
-        'DISALLOW_INDEXING' => true,
         'DISALLOW_FILE_MODS' => false,
     ]))
 
     /**
-     * Staging overrides
-     */
-    ->when($config->get('WP_ENV') === 'staging', fn ($config) => $config->set('DISALLOW_INDEXING', true))
-
-    /**
-     * Detect HTTPS behind a reverse proxy or load balancer
+     * Detect HTTPS behind a reverse proxy or load balancer. Clients can send
+     * X-Forwarded-Proto themselves, so trust it only when TRUST_PROXY_HEADERS
+     * says every request comes through the proxy.
      */
     ->when(
-        ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null) === 'https',
+        $config->getEnv('TRUST_PROXY_HEADERS') && ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null) === 'https',
         function () {
             $_SERVER['HTTPS'] = 'on';
         },
@@ -371,6 +409,7 @@ Config::apply();
 
 // After
 Config::make($rootDir)
+    ->bootstrapEnv()
     ->set('WP_DEBUG', true)
     ->env('WP_HOME')
     ->apply();
@@ -398,9 +437,26 @@ $config
 
 ### Replace Dotenv and `oscarotero/env`
 
-`bootstrapEnv()` replaces the Dotenv setup, including the check for `.env` and `.env.local`. `env()` and `getEnv()` replace `Env\env()`, so `oscarotero/env` is no longer needed. Use `required()` in place of `$dotenv->required()`.
+`bootstrapEnv()` replaces the Dotenv setup, including the check for `.env` and `.env.local`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`.
 
-Values that look like numbers now stay strings: Bedrock v1 enabled `oscarotero/env`'s `CONVERT_INT`, which turned `0123` into `123`. WordPress casts the numeric constants it reads, such as `WP_POST_REVISIONS`. Cast values your own code needs as numbers.
+Use `required()` in place of `$dotenv->required()`, but note that it also rejects `''`, so don't require values that can be empty, such as a local `DB_PASSWORD`.
+
+`env()` falls back to its default only when the variable isn't set, not when it's empty:
+
+```php
+// Before: an empty DB_HOST= falls back to localhost
+Config::define('DB_HOST', env('DB_HOST') ?: 'localhost');
+
+// After: an empty DB_HOST= stays ''
+$config->env('DB_HOST', 'localhost');
+```
+
+Values are converted [like Laravel's `env()`](#environment-variables), which differs from Bedrock v1's `oscarotero/env` settings:
+
+- Digit-only values such as `0123` stay strings. v1's `CONVERT_INT` turned them into integers. WordPress casts the numeric constants it reads, such as `WP_POST_REVISIONS`; cast values your own code needs as numbers.
+- `empty` and the parenthesized forms such as `(true)` are converted.
+- `$_SERVER` is read first.
+- `.env.local` loads even when there's no `.env`.
 
 ### Move `wp-settings.php`
 
@@ -430,7 +486,7 @@ Registers a callback that runs against every Config instance created afterward, 
 Removes all registered extensions.
 
 #### `bootstrapEnv(array $files = ['.env', '.env.local']): static`
-Loads environment variables from the given files in the root directory, skipping files that don't exist. Variables already in the environment take precedence, and later files override earlier ones. Lets phpdotenv's exceptions through, such as for a malformed file.
+Loads environment variables from the given files in the root directory, skipping files that don't exist. Variables already in the environment take precedence, and later files override earlier ones.
 
 #### `getEnv(string $key, mixed $default = null): mixed`
 Reads and converts an environment variable without setting a value. Returns `$default` if it isn't set; a closure default is called with no arguments.
@@ -442,7 +498,7 @@ Sets a value from the environment variable of the same name, or `$default` if it
 Sets a value, or an associative array of values, overwriting earlier values. A closure is a [lazy value](#lazy-values).
 
 #### `setDefault(string|array $key, mixed $value = null): static`
-Sets a value only if it isn't set yet or is `null`, like `??=`. If a constant with that name was already defined, its value is used instead.
+Sets a value only if it isn't set yet or is `null`, like `??=`. A closure is a [lazy value](#lazy-values). If a constant with that name was already defined, its value is used instead.
 
 #### `get(string $key, mixed $default = null): mixed`
 Gets a value, resolving a lazy value. Returns `$default` if the key isn't set and a default is given, and throws `UndefinedConfigKeyException` otherwise.
@@ -454,7 +510,7 @@ Returns whether a value is set, even if it's `null`.
 Returns all values, keyed by name, with lazy values resolved.
 
 #### `required(string|array $keys): static`
-Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`. The check runs after `before_apply` hooks.
+Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`. The check runs after `before_apply` hooks. It checks config values, not constants defined elsewhere, unless `setDefault()` picked them up.
 
 #### `when(mixed $condition, callable $callback, ?callable $default = null): static`
 Runs `$callback` when the condition is truthy, or `$default` when it isn't. A Closure condition is called with the Config instance. Callbacks receive the Config instance and the condition's value, and their return values are ignored.

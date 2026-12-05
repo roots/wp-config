@@ -440,7 +440,7 @@ $config
 
 ### Replace Dotenv and `oscarotero/env`
 
-`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`. Delete Bedrock's `Env\Env::$options` block and `use function Env\env;` too, or they'll fail once the package is gone.
+`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`. Delete Bedrock's `Env\Env::$options` block too, since it fails once the package is gone, along with the now-unused `use function Env\env;`.
 
 Use `required()` in place of `$dotenv->required()`, but note that it also rejects `''`, so don't require values that can be empty, such as a local `DB_PASSWORD`.
 

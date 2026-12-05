@@ -318,6 +318,7 @@ $config
     ->when(
         (bool) $config->getEnv('DATABASE_URL'),
         function ($config) {
+            // Read the URL here, not through when(), to keep it out of stack traces
             $dsn = parse_url($config->getEnv('DATABASE_URL'));
 
             if (! isset($dsn['host'])) {
@@ -404,7 +405,7 @@ if (! defined('ABSPATH')) {
 }
 ```
 
-`DATABASE_URL` replaces the `DB_*` values when it's set. Percent-encode special characters in the user and password, such as `#`, `/` and `?`. Query parameters such as `?ssl-mode=REQUIRED` are ignored, so set `MYSQL_CLIENT_FLAGS` yourself for SSL. For a socket, use `DB_HOST` instead. The URL is read inside the callback rather than passed to `when()`, so a stack trace can't show the password.
+`DATABASE_URL` replaces `DB_NAME`, `DB_USER`, `DB_PASSWORD` and `DB_HOST` when it's set. Percent-encode special characters in the user and password, such as `#`, `/` and `?`. Query parameters such as `?ssl-mode=REQUIRED` are ignored, so set `MYSQL_CLIENT_FLAGS` yourself for SSL. For a socket, use `DB_HOST` instead.
 
 ## Upgrading from v1
 

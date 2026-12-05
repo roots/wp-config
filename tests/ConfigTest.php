@@ -7,6 +7,7 @@ use Roots\WPConfig\Env;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
+use Roots\WPConfig\Exceptions\WPConfigException;
 
 /**
  * Load the given .env contents from a temp directory.
@@ -89,6 +90,34 @@ describe('key validation', function () {
     it('accepts valid constant names', function (string $key) {
         expect($this->config->set($key, true)->has($key))->toBeTrue();
     })->with(['WP_DEBUG', '_PRIVATE', 'lower_case', 'A1']);
+});
+
+describe('exceptions', function () {
+    it('all implement WPConfigException', function () {
+        $classes = array_map(
+            fn (string $file) => 'Roots\\WPConfig\\Exceptions\\' . basename($file, '.php'),
+            glob(__DIR__ . '/../src/Exceptions/*Exception.php'),
+        );
+        $classes = array_filter($classes, fn (string $class) => ! interface_exists($class));
+
+        expect($classes)->not->toBeEmpty();
+
+        foreach ($classes as $class) {
+            expect(class_implements($class))->toContain(WPConfigException::class);
+        }
+    });
+
+    it('can be caught by the interface', function () {
+        try {
+            $this->config->get('UNDEFINED_KEY');
+        } catch (WPConfigException $e) {
+            expect($e)->toBeInstanceOf(UndefinedConfigKeyException::class);
+
+            return;
+        }
+
+        $this->fail('Expected a WPConfigException.');
+    });
 });
 
 describe('get', function () {

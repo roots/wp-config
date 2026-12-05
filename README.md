@@ -280,6 +280,8 @@ Executes all callbacks registered for the specified hook. Returns `$this` for ch
 
 ### Exceptions
 
+All exceptions implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together.
+
 - `ConstantAlreadyDefinedException`: Thrown when attempting to redefine a constant
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default

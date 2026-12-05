@@ -124,7 +124,7 @@ class Config
         $this->assertKey($key);
 
         if (! array_key_exists($key, $this->configMap)) {
-            $this->configMap[$key] = defined($key) ? constant($key) : $value;
+            $this->configMap[$key] = $this->isConstantDefined($key) ? constant($key) : $value;
         }
 
         return $this;

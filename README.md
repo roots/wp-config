@@ -245,11 +245,13 @@ Loads environment variables from .env files.
 Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `ConstantAlreadyDefinedException` if a PHP constant with that name already exists, and `InvalidConfigKeyException` if the key isn't a valid constant name.
 
 #### `setDefault(string|array $key, mixed $value = null): static`
-Sets a configuration value only if it isn't already set, so a later `set()` can override it. If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
+Sets a configuration value only if it isn't already set, even to `null`, so a later `set()` can override it. If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
 
 ```php
 $config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));
 ```
+
+Packages should set defaults in a `before_apply` hook, which runs after the site's config, so the site's values win.
 
 #### `env(string|array $key, mixed $default = null): static`
 Sets a configuration value from an environment variable. Falls back to `$default` if the variable is not set. Throws `InvalidConfigKeyException` if a name isn't a valid constant name.
@@ -266,7 +268,7 @@ Returns whether a configuration value is set, even if it's `null`.
 Returns all configuration values, keyed by name.
 
 #### `required(string|array $keys): static`
-Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later. It checks config values, not constants defined elsewhere. Don't require values that can legitimately be empty, such as a local `DB_PASSWORD`:
+Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or is `null` or `''`, listing all of them, before anything is defined. The check runs after `before_apply` hooks, so the values can be set later. It checks config values, not constants defined elsewhere unless `setDefault()` picked them up. Don't require values that can legitimately be empty, such as a local `DB_PASSWORD`:
 
 ```php
 $config

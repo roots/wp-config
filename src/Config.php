@@ -5,10 +5,6 @@ declare(strict_types=1);
 namespace Roots\WPConfig;
 
 use Closure;
-use Dotenv\Dotenv;
-use Dotenv\Repository\Adapter\EnvConstAdapter;
-use Dotenv\Repository\Adapter\PutenvAdapter;
-use Dotenv\Repository\RepositoryBuilder;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
@@ -56,16 +52,7 @@ class Config
      */
     public function bootstrapEnv(): self
     {
-        $envFiles = file_exists($this->rootDir . '/.env.local') ? ['.env', '.env.local'] : ['.env'];
-
-        $repository = RepositoryBuilder::createWithNoAdapters()
-            ->addAdapter(EnvConstAdapter::class)
-            ->addAdapter(PutenvAdapter::class)
-            ->immutable()
-            ->make();
-
-        $dotenv = Dotenv::create($repository, $this->rootDir, $envFiles, false);
-        $dotenv->load();
+        Env::load($this->rootDir);
 
         return $this;
     }
@@ -113,12 +100,7 @@ class Config
             return $this->envMany($key, $default);
         }
 
-        $value = $_ENV[$key] ?? match (getenv($key)) {
-            false => $default,
-            default => getenv($key),
-        };
-
-        return $this->set($key, is_string($value) ? $this->coerce($value) : $value);
+        return $this->set($key, Env::get($key, $default));
     }
 
     /**
@@ -244,23 +226,6 @@ class Config
         }
 
         return $this;
-    }
-
-    /**
-     * Coerce a string value to its native type.
-     */
-    protected function coerce(string $value): mixed
-    {
-        return match (strtolower($value)) {
-            'true' => true,
-            'false' => false,
-            'null', '' => null,
-            default => match (true) {
-                ctype_digit($value) => (int) $value,
-                is_numeric($value) => (float) $value,
-                default => $value,
-            },
-        };
     }
 
     /**

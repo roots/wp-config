@@ -87,6 +87,25 @@ describe('get', function () {
     });
 });
 
+describe('has', function () {
+    it('checks whether a value is set, including null', function () {
+        $this->config->set('HAS_NULL', null);
+
+        expect($this->config->has('HAS_NULL'))->toBeTrue();
+        expect($this->config->has('HAS_NOT'))->toBeFalse();
+    });
+});
+
+describe('all', function () {
+    it('returns all values', function () {
+        expect($this->config->all())->toBe([]);
+
+        $this->config->set('ALL_A', 'a')->set('ALL_B', null);
+
+        expect($this->config->all())->toBe(['ALL_A' => 'a', 'ALL_B' => null]);
+    });
+});
+
 describe('getEnv', function () {
     it('reads variables that are only in the real process environment', function () {
         TestEnv::real('GETENV_REAL', 'from process');

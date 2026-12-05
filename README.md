@@ -250,6 +250,12 @@ Sets a configuration value from an environment variable. Falls back to `$default
 #### `get(string $key, mixed $default = null): mixed`
 Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided.
 
+#### `has(string $key): bool`
+Returns whether a configuration value is set, even if it's `null`.
+
+#### `all(): array`
+Returns all configuration values, keyed by name.
+
 #### `when(bool|Closure $condition, callable $callback): static`
 Conditionally executes configuration logic. The condition can be a boolean or a Closure that receives the Config instance.
 

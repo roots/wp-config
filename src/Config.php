@@ -141,6 +141,24 @@ class Config
     }
 
     /**
+     * Determine whether a configuration value is set, even if it's `null`.
+     */
+    public function has(string $key): bool
+    {
+        return array_key_exists($key, $this->configMap);
+    }
+
+    /**
+     * Get all configuration values.
+     *
+     * @return array<string, mixed>
+     */
+    public function all(): array
+    {
+        return $this->configMap;
+    }
+
+    /**
      * Conditionally execute configuration logic.
      */
     public function when(bool|Closure $condition, callable $callback): static

@@ -48,11 +48,17 @@ class Config
     }
 
     /**
-     * Load environment variables from `.env` files.
+     * Load environment variables from `.env` files in the root directory.
+     *
+     * Files that don't exist are skipped, so environments that provide real
+     * environment variables don't need a `.env` file. Values already present in
+     * the environment take precedence, and later files override earlier ones.
+     *
+     * @param array<int, string> $files
      */
-    public function bootstrapEnv(): self
+    public function bootstrapEnv(array $files = ['.env', '.env.local']): self
     {
-        Env::load($this->rootDir);
+        Env::load($this->rootDir, $files);
 
         return $this;
     }

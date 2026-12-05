@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Roots\WPConfig\Config;
+use Roots\WPConfig\Env;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
@@ -201,6 +202,66 @@ describe('bootstrapEnv', function () {
         withDotEnv($this->config);
 
         expect(getenv('TEST_ENV_VAR'))->toBe('test_value');
+        expect($_ENV['TEST_ENV_VAR'])->toBe('test_value');
+    });
+
+    it('does not require a .env file', function () {
+        expect(Config::make(TestEnv::dir())->bootstrapEnv())->toBeInstanceOf(Config::class);
+    });
+
+    it('does not send missing files to error handlers', function () {
+        $errors = [];
+        set_error_handler(function (int $level, string $message) use (&$errors) {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            Config::make(TestEnv::dir(['.env' => "NO_LOCAL=1\n"]))->bootstrapEnv();
+        } finally {
+            restore_error_handler();
+        }
+
+        expect($errors)->toBe([]);
+    });
+
+    it('lets .env.local override .env', function () {
+        Config::make(TestEnv::dir([
+            '.env' => "BOOT_LOCAL=env\n",
+            '.env.local' => "BOOT_LOCAL=local\n",
+        ]))->bootstrapEnv();
+
+        expect(getenv('BOOT_LOCAL'))->toBe('local');
+    });
+
+    it('loads .env.local without .env', function () {
+        Config::make(TestEnv::dir(['.env.local' => "BOOT_ONLY_LOCAL=local\n"]))->bootstrapEnv();
+
+        expect(getenv('BOOT_ONLY_LOCAL'))->toBe('local');
+    });
+
+    it('does not override the real environment', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_REAL=file\n"]);
+        TestEnv::real('BOOT_REAL', 'real');
+
+        Config::make($dir)->bootstrapEnv();
+
+        expect(getenv('BOOT_REAL'))->toBe('real');
+    });
+
+    it('accepts a custom list of files', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_CUSTOM=env\n", '.env.testing' => "BOOT_CUSTOM=testing\n"]);
+
+        Config::make($dir)->bootstrapEnv(['.env', '.env.testing']);
+
+        expect(getenv('BOOT_CUSTOM'))->toBe('testing');
+    });
+
+    it('lets Env::load() read .env.local by default', function () {
+        Env::load(TestEnv::dir(['.env' => "LOAD_LOCAL=env\n", '.env.local' => "LOAD_LOCAL=local\n"]));
+
+        expect(getenv('LOAD_LOCAL'))->toBe('local');
     });
 });
 

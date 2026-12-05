@@ -39,6 +39,16 @@ final class TestEnv
     }
 
     /**
+     * Set a variable in the real process environment only, the way an
+     * inherited variable looks under `variables_order=GPCS`.
+     */
+    public static function real(string $key, string $value): void
+    {
+        putenv("{$key}={$value}");
+        self::$keys[] = $key;
+    }
+
+    /**
      * Remove a variable from the process environment, `$_ENV` and `$_SERVER`.
      */
     public static function forget(string $key): void

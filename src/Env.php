@@ -13,10 +13,21 @@ final class Env
 {
     /**
      * Load environment variables from `.env` files in a directory.
+     *
+     * Files that don't exist are skipped. Values already present in the
+     * environment take precedence, and later files override earlier ones.
+     *
+     * @param array<int, string> $files
      */
-    public static function load(string $directory): void
+    public static function load(string $directory, array $files = ['.env', '.env.local']): void
     {
-        $files = file_exists($directory . '/.env.local') ? ['.env', '.env.local'] : ['.env'];
+        // Filter first: phpdotenv suppresses the warning for a missing file with `@`,
+        // but custom error handlers still receive it.
+        $files = array_values(array_filter($files, fn (string $file) => is_file("{$directory}/{$file}")));
+
+        if ($files === []) {
+            return;
+        }
 
         $repository = RepositoryBuilder::createWithNoAdapters()
             ->addAdapter(EnvConstAdapter::class)

@@ -1002,6 +1002,29 @@ describe('lazy values in apply', function () {
         expect(LAZY_TOKEN_URL)->toBe('https://example.com/?t=token1');
     });
 
+    it('uses changes made by later before_apply hooks after an earlier hook reads a lazy value', function () {
+        $this->config
+            ->set('LAZY_HOOK_HOME', 'http://old')
+            ->set('LAZY_HOOK_URL', fn (Config $config) => $config->get('LAZY_HOOK_HOME') . '/app')
+            ->set('LAZY_HOOK_REPLACED', fn () => 'first')
+            ->addAction('before_apply', function (Config $config) {
+                $config->get('LAZY_HOOK_URL');
+                $config->get('LAZY_HOOK_REPLACED');
+            })
+            ->addAction(
+                'before_apply',
+                fn (Config $config) => $config->set([
+                    'LAZY_HOOK_HOME' => 'http://new',
+                    'LAZY_HOOK_REPLACED' => fn () => 'second',
+                ]),
+                20,
+            )
+            ->apply();
+
+        expect(LAZY_HOOK_URL)->toBe('http://new/app');
+        expect(LAZY_HOOK_REPLACED)->toBe('second');
+    });
+
     it('keeps values lazy when apply() fails', function () {
         $calls = 0;
 

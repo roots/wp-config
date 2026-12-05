@@ -381,10 +381,10 @@ class Config
         }
 
         $this->applying = true;
-        $this->resolved = [];
 
         try {
             $this->runHooks('before_apply');
+            $this->resolved = [];
             $values = $this->all();
             $this->assertRequiredValues($values);
             $this->assertNoConflicts($values);

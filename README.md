@@ -108,13 +108,13 @@ $config
     ->set('WP_CONTENT_URL', fn ($config) => $config->get('WP_HOME') . '/content');
 ```
 
-A closure default for `env()` is lazy too, for values that are usually derived but can be overridden from the environment:
+Closures passed to `setDefault()` are lazy too, and so is a closure default for `env()`, for values that are usually derived but can be overridden from the environment:
 
 ```php
 $config->env('WP_SITEURL', fn ($config) => $config->get('WP_HOME') . '/wp');
 ```
 
-`apply()` resolves each lazy value once, and `get()` returns that value afterward. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
+`apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
 
 ### Hook system
 
@@ -286,7 +286,7 @@ Sets a configuration value from an environment variable. Falls back to `$default
 Pass an array to read several variables. Use a string key to give one its own default: `env(['DB_NAME', 'DB_HOST' => 'localhost'])`.
 
 #### `get(string $key, mixed $default = null): mixed`
-Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided. Resolves lazy values, and throws `CircularConfigException` if they depend on themselves.
+Gets a configuration value. Returns `$default` if the key is not set and a default is provided. Throws `UndefinedConfigKeyException` if the key is not set and no default is provided. Resolves lazy values, and throws `LazyValueException` if they depend on themselves.
 
 #### `has(string $key): bool`
 Returns whether a configuration value is set, even if it's `null`.
@@ -327,10 +327,10 @@ Executes all callbacks registered for the specified hook. Returns `$this` for ch
 
 These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
 
-- `CircularConfigException`: Thrown when lazy values depend on themselves
 - `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, or calling `apply()` from a hook while it runs
 - `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
+- `LazyValueException`: Thrown when lazy values depend on themselves or try to change the config
 - `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `ReservedHookException`: Thrown when `doAction()` is called with `before_apply` or `after_apply`
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default

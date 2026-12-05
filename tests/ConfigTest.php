@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use Roots\WPConfig\Config;
 use Roots\WPConfig\Env;
-use Roots\WPConfig\Exceptions\CircularConfigException;
 use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
+use Roots\WPConfig\Exceptions\LazyValueException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
 use Roots\WPConfig\Exceptions\ReservedHookException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
@@ -892,28 +892,6 @@ describe('lazy values', function () {
         expect($this->config->all())->toBe(['LAZY_A' => 'a', 'LAZY_B' => 'ab']);
     });
 
-    it('defines resolved values, including values set in before_apply hooks', function () {
-        $this->config
-            ->set('LAZY_APPLIED', fn (Config $config) => $config->get('LAZY_FROM_HOOK') . '/content')
-            ->addAction('before_apply', fn (Config $config) => $config->set('LAZY_FROM_HOOK', 'https://hook.test'))
-            ->apply();
-
-        expect(LAZY_APPLIED)->toBe('https://hook.test/content');
-    });
-
-    it('resolves each closure once in apply() and keeps the result', function () {
-        $calls = 0;
-
-        $this->config->set('LAZY_ONCE', function () use (&$calls) {
-            return ++$calls;
-        })->apply();
-
-        expect(LAZY_ONCE)->toBe(1);
-        expect($this->config->get('LAZY_ONCE'))->toBe(1);
-        expect($this->config->all())->toBe(['LAZY_ONCE' => 1]);
-        expect($calls)->toBe(1);
-    });
-
     it('treats a closure env() default as a lazy value', function () {
         $this->config->set('LAZY_ENV_HOME', 'https://example.com')->env(
             'LAZY_ENV_SITEURL',
@@ -955,7 +933,7 @@ describe('lazy values', function () {
 
         expect(fn () => $this->config->get('LAZY_LOOP_A'))
             ->toThrow(
-                CircularConfigException::class,
+                LazyValueException::class,
                 'Lazy config values depend on themselves: LAZY_LOOP_A -> LAZY_LOOP_B -> LAZY_LOOP_A.',
             );
 
@@ -976,5 +954,71 @@ describe('lazy values', function () {
         $this->config->set('LAZY_CALLABLE', 'strtoupper');
 
         expect($this->config->get('LAZY_CALLABLE'))->toBe('strtoupper');
+    });
+});
+
+describe('lazy values in apply', function () {
+    it('defines resolved values, including values set in before_apply hooks', function () {
+        $this->config
+            ->set('LAZY_APPLIED', fn (Config $config) => $config->get('LAZY_FROM_HOOK') . '/content')
+            ->addAction('before_apply', fn (Config $config) => $config->set('LAZY_FROM_HOOK', 'https://hook.test'))
+            ->apply();
+
+        expect(LAZY_APPLIED)->toBe('https://hook.test/content');
+    });
+
+    it('resolves each closure once in apply() and keeps the result', function () {
+        $calls = 0;
+
+        $this->config->set('LAZY_ONCE', function () use (&$calls) {
+            return ++$calls;
+        })->apply();
+
+        expect(LAZY_ONCE)->toBe(1);
+        expect($this->config->get('LAZY_ONCE'))->toBe(1);
+        expect($this->config->all())->toBe(['LAZY_ONCE' => 1]);
+        expect($calls)->toBe(1);
+    });
+
+    it('calls a lazy value once in apply() when other lazy values read it', function () {
+        $calls = 0;
+
+        $this->config
+            ->set('LAZY_TOKEN', function () use (&$calls) {
+                return 'token' . ++$calls;
+            })
+            ->set('LAZY_TOKEN_URL', fn (Config $config) => 'https://example.com/?t=' . $config->get('LAZY_TOKEN'))
+            ->apply();
+
+        expect($calls)->toBe(1);
+        expect(LAZY_TOKEN)->toBe('token1');
+        expect(LAZY_TOKEN_URL)->toBe('https://example.com/?t=token1');
+    });
+
+    it('keeps values lazy when apply() fails', function () {
+        $calls = 0;
+
+        $this->config->set('LAZY_RETRY', function () use (&$calls) {
+            return ++$calls;
+        })->required('LAZY_RETRY_MISSING');
+
+        expect(fn () => $this->config->apply())->toThrow(MissingConfigException::class);
+        expect($this->config->get('LAZY_RETRY'))->toBe(2);
+
+        $this->config->set('LAZY_RETRY_MISSING', 'value')->apply();
+
+        expect(LAZY_RETRY)->toBe(3);
+    });
+
+    it('does not let a lazy value change the config', function () {
+        $this->config->set('LAZY_SETTER', function (Config $config) {
+            $config->set('LAZY_SET_BY_CLOSURE', 'value');
+
+            return 'value';
+        });
+
+        expect(fn () => $this->config->apply())
+            ->toThrow(LazyValueException::class, "Lazy value 'LAZY_SETTER' can't change the config.");
+        expect(defined('LAZY_SETTER'))->toBeFalse();
     });
 });

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Roots\WPConfig;
 
 use Closure;
-use Roots\WPConfig\Exceptions\CircularConfigException;
 use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
+use Roots\WPConfig\Exceptions\LazyValueException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
 use Roots\WPConfig\Exceptions\ReservedHookException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
@@ -51,6 +51,13 @@ class Config
      * @var array<string, true>
      */
     protected array $resolving = [];
+
+    /**
+     * Lazy values resolved while apply() runs, so each closure is called once.
+     *
+     * @var array<string, mixed>|null
+     */
+    protected ?array $resolved = null;
 
     /**
      * Whether apply() has defined the constants.
@@ -112,10 +119,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function set(string|array $key, mixed $value = null): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if (is_array($key)) {
             return $this->setMany($key);
@@ -138,10 +146,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function setDefault(string|array $key, mixed $value = null): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if (is_array($key)) {
             foreach ($key as $name => $item) {
@@ -187,10 +196,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function env(string|array $key, mixed $default = null): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if (is_array($key)) {
             return $this->envMany($key, $default);
@@ -204,7 +214,7 @@ class Config
     /**
      * Get a configuration value, resolving a lazy value.
      *
-     * @throws CircularConfigException
+     * @throws LazyValueException
      * @throws UndefinedConfigKeyException
      */
     public function get(string $key, mixed $default = null): mixed
@@ -223,8 +233,12 @@ class Config
             return $value;
         }
 
+        if ($this->resolved !== null && array_key_exists($key, $this->resolved)) {
+            return $this->resolved[$key];
+        }
+
         if (isset($this->resolving[$key])) {
-            throw new CircularConfigException(
+            throw new LazyValueException(
                 'Lazy config values depend on themselves: '
                 . implode(' -> ', [...array_keys($this->resolving), $key])
                 . '.',
@@ -234,10 +248,16 @@ class Config
         $this->resolving[$key] = true;
 
         try {
-            return $value($this);
+            $value = $value($this);
         } finally {
             unset($this->resolving[$key]);
         }
+
+        if ($this->resolved !== null) {
+            $this->resolved[$key] = $value;
+        }
+
+        return $value;
     }
 
     /**
@@ -253,7 +273,7 @@ class Config
      *
      * @return array<string, mixed>
      *
-     * @throws CircularConfigException
+     * @throws LazyValueException
      */
     public function all(): array
     {
@@ -276,10 +296,11 @@ class Config
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
+     * @throws LazyValueException
      */
     public function required(string|array $keys): static
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         foreach ((array) $keys as $key) {
             $this->required[$this->assertKey($key)] = true;
@@ -346,20 +367,21 @@ class Config
      * `after_apply` hooks. Nothing is defined if a check fails. Once it
      * succeeds, the config can't be changed or applied again.
      *
-     * @throws CircularConfigException
+     * @throws LazyValueException
      * @throws ConfigAlreadyAppliedException
      * @throws ConstantAlreadyDefinedException
      * @throws MissingConfigException
      */
     public function apply(): void
     {
-        $this->assertNotApplied();
+        $this->assertCanChange();
 
         if ($this->applying) {
             throw new ConfigAlreadyAppliedException('`apply()` is already running and can\'t be called from a hook.');
         }
 
         $this->applying = true;
+        $this->resolved = [];
 
         try {
             $this->runHooks('before_apply');
@@ -379,6 +401,7 @@ class Config
             $this->applied = true;
         } finally {
             $this->applying = false;
+            $this->resolved = null;
         }
 
         $this->runHooks('after_apply');
@@ -501,15 +524,23 @@ class Config
     }
 
     /**
-     * Ensure apply() hasn't defined the constants yet.
+     * Ensure the config can be changed: apply() hasn't defined the constants
+     * yet, and no lazy value is being resolved.
      *
      * @throws ConfigAlreadyAppliedException
+     * @throws LazyValueException
      */
-    protected function assertNotApplied(): void
+    protected function assertCanChange(): void
     {
         if ($this->applied) {
             throw new ConfigAlreadyAppliedException(
                 'Config has already been applied, so it can\'t be changed or applied again.',
+            );
+        }
+
+        if ($this->resolving !== []) {
+            throw new LazyValueException(
+                "Lazy value '" . array_key_last($this->resolving) . "' can't change the config.",
             );
         }
     }

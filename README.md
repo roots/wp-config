@@ -316,12 +316,14 @@ $config
         'DB_COLLATE' => '',
     ])
     ->when(
-        $config->getEnv('DATABASE_URL'),
-        function ($config, $url) {
-            $dsn = parse_url($url);
+        (bool) $config->getEnv('DATABASE_URL'),
+        function ($config) {
+            $dsn = parse_url($config->getEnv('DATABASE_URL'));
 
             if (! isset($dsn['host'])) {
-                throw new InvalidArgumentException('DATABASE_URL must look like mysql://user:password@host:3306/database.');
+                throw new InvalidArgumentException(
+                    'DATABASE_URL must look like mysql://user:password@host:3306/database. Percent-encode special characters in the user and password.',
+                );
             }
 
             $config->set([
@@ -402,7 +404,7 @@ if (! defined('ABSPATH')) {
 }
 ```
 
-`DATABASE_URL` replaces the `DB_*` values when it's set. Percent-encode special characters in the user and password, such as `@` as `%40`. Query parameters such as `?ssl-mode=REQUIRED` are ignored, so set `MYSQL_CLIENT_FLAGS` yourself for SSL.
+`DATABASE_URL` replaces the `DB_*` values when it's set. Percent-encode special characters in the user and password, such as `#`, `/` and `?`. Query parameters such as `?ssl-mode=REQUIRED` are ignored, so set `MYSQL_CLIENT_FLAGS` yourself for SSL. For a socket, use `DB_HOST` instead. The URL is read inside the callback rather than passed to `when()`, so a stack trace can't show the password.
 
 ## Upgrading from v1
 

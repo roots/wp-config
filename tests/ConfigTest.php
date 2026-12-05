@@ -3,20 +3,25 @@
 declare(strict_types=1);
 
 use Roots\WPConfig\Config;
+use Roots\WPConfig\Env;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
+/**
+ * Load the given .env contents from a temp directory.
+ */
 function withDotEnv(Config $config, string $env = "TEST_ENV_VAR=test_value\n"): void
 {
-    $rootDir = dirname(__DIR__);
-    file_put_contents($rootDir . '/.env', $env);
-    $config->bootstrapEnv();
-    unlink($rootDir . '/.env');
+    (new Config(TestEnv::dir(['.env' => $env])))->bootstrapEnv();
 }
 
 beforeEach(function () {
-    $this->rootDir = dirname(__DIR__);
+    $this->rootDir = TestEnv::dir();
     $this->config = new Config($this->rootDir);
+});
+
+afterEach(function () {
+    TestEnv::cleanup();
 });
 
 describe('make', function () {
@@ -82,8 +87,74 @@ describe('get', function () {
     });
 });
 
+describe('getEnv', function () {
+    it('reads variables that are only in the real process environment', function () {
+        TestEnv::real('GETENV_REAL', 'from process');
+
+        expect($_ENV)->not->toHaveKey('GETENV_REAL');
+        expect($this->config->getEnv('GETENV_REAL'))->toBe('from process');
+    });
+
+    it('reads variables that are only in $_ENV', function () {
+        TestEnv::envConst('GETENV_ENV_CONST', 'from env');
+
+        expect(getenv('GETENV_ENV_CONST'))->toBeFalse();
+        expect($this->config->getEnv('GETENV_ENV_CONST'))->toBe('from env');
+    });
+
+    it('reads variables that are only in $_SERVER', function () {
+        TestEnv::server('GETENV_SERVER', 'true');
+
+        expect($this->config->getEnv('GETENV_SERVER'))->toBeTrue();
+    });
+
+    it('reads $_SERVER, then $_ENV, then getenv()', function () {
+        TestEnv::real('GETENV_ORDER', 'getenv');
+        $_ENV['GETENV_ORDER'] = 'env';
+        $_SERVER['GETENV_ORDER'] = 'server';
+
+        expect($this->config->getEnv('GETENV_ORDER'))->toBe('server');
+
+        unset($_SERVER['GETENV_ORDER']);
+        expect($this->config->getEnv('GETENV_ORDER'))->toBe('env');
+
+        unset($_ENV['GETENV_ORDER']);
+        expect($this->config->getEnv('GETENV_ORDER'))->toBe('getenv');
+    });
+
+    it('reads variables loaded from .env', function () {
+        withDotEnv($this->config, "GETENV_DOTENV=from_file\n");
+
+        expect($this->config->getEnv('GETENV_DOTENV'))->toBe('from_file');
+    });
+
+    it('uses the default only when the variable is not set', function () {
+        TestEnv::forget('GETENV_UNSET');
+        TestEnv::real('GETENV_EMPTY', '');
+
+        expect($this->config->getEnv('GETENV_UNSET', 'default'))->toBe('default');
+        expect($this->config->getEnv('GETENV_EMPTY', 'default'))->toBe('');
+    });
+
+    it('calls a closure default', function () {
+        TestEnv::forget('GETENV_UNSET');
+
+        expect($this->config->getEnv('GETENV_UNSET', fn () => 'computed'))->toBe('computed');
+    });
+
+    it('does not set a config value', function () {
+        TestEnv::real('GETENV_NO_SET', 'value');
+        $this->config->getEnv('GETENV_NO_SET');
+
+        expect(fn () => $this->config->get('GETENV_NO_SET'))->toThrow(UndefinedConfigKeyException::class);
+    });
+});
+
 describe('env', function () {
     it('loads env variables with defaults', function () {
+        TestEnv::forget('BOGUS_ENV_VAR');
+        TestEnv::forget('BOGUS_ENV_VAR_WITH_DEFAULT');
+
         withDotEnv($this->config);
         $this->config->env('TEST_ENV_VAR');
         $this->config->env('BOGUS_ENV_VAR');
@@ -95,6 +166,8 @@ describe('env', function () {
     });
 
     it('accepts an array of env variable names', function () {
+        TestEnv::forget('BOGUS_ENV_VAR');
+
         withDotEnv($this->config, <<<ENV
             TEST_ENV_VAR_1=value1
             TEST_ENV_VAR_2=value2
@@ -107,46 +180,68 @@ describe('env', function () {
     });
 
     it('does not treat false from getenv as a value', function () {
+        TestEnv::forget('DEFINITELY_NOT_SET_ENV_VAR');
+
         $this->config->env('DEFINITELY_NOT_SET_ENV_VAR', 'the_default');
 
         expect($this->config->get('DEFINITELY_NOT_SET_ENV_VAR'))->toBe('the_default');
     });
 
-    it('coerces boolean strings', function () {
-        withDotEnv($this->config, "COERCE_TRUE=true\nCOERCE_FALSE=false\n");
-        $this->config->env('COERCE_TRUE');
-        $this->config->env('COERCE_FALSE');
+    it('converts values like Laravel', function (string $raw, mixed $expected) {
+        TestEnv::real('COERCE_TEST', $raw);
 
-        expect($this->config->get('COERCE_TRUE'))->toBeTrue();
-        expect($this->config->get('COERCE_FALSE'))->toBeFalse();
+        expect(Env::get('COERCE_TEST'))->toBe($expected);
+    })->with([
+        ['true',                   true],
+        ['(true)',                 true],
+        ['TRUE',                   true],
+        ['false',                  false],
+        ['(false)',                false],
+        ['null',                   null],
+        ['(null)',                 null],
+        ['empty',                  ''],
+        ['(empty)',                ''],
+        ['',                       ''],
+        ['"quoted"',               'quoted'],
+        ["'quoted'",               'quoted'],
+        ['"mismatched\'',          '"mismatched\''],
+        // Laravel's regex has no `s` modifier, so quotes around a multi-line value are kept.
+        ["\"line one\nline two\"", "\"line one\nline two\""],
+        ['hello',                  'hello'],
+    ]);
+
+    it('keeps values that look numeric as strings', function (string $raw) {
+        TestEnv::real('NUMERIC_TEST', $raw);
+
+        expect(Env::get('NUMERIC_TEST'))->toBe($raw);
+    })->with(['0123', '42', '-1', '3.14', '1e3', '123e4', ' 42', '99999999999999999999']);
+
+    it('keeps a password with a leading zero intact', function () {
+        withDotEnv($this->config, "DB_PASSWORD_TEST='0123'\n");
+
+        expect($this->config->env('DB_PASSWORD_TEST')->get('DB_PASSWORD_TEST'))->toBe('0123');
     });
 
-    it('coerces null and empty strings', function () {
-        withDotEnv($this->config, "COERCE_NULL=null\nCOERCE_EMPTY=\n");
-        $this->config->env('COERCE_NULL');
-        $this->config->env('COERCE_EMPTY');
+    it('uses the default only when the variable is not set', function () {
+        TestEnv::forget('ENV_UNSET');
 
-        expect($this->config->get('COERCE_NULL'))->toBeNull();
-        expect($this->config->get('COERCE_EMPTY'))->toBeNull();
+        withDotEnv($this->config, "ENV_EMPTY=\n");
+
+        expect($this->config->env('ENV_EMPTY', 'default')->get('ENV_EMPTY'))->toBe('');
+        expect($this->config->env('ENV_UNSET', 'default')->get('ENV_UNSET'))->toBe('default');
     });
 
-    it('coerces numeric strings', function () {
-        withDotEnv($this->config, "COERCE_INT=42\nCOERCE_FLOAT=3.14\n");
-        $this->config->env('COERCE_INT');
-        $this->config->env('COERCE_FLOAT');
+    it('stores a closure default as-is', function () {
+        TestEnv::forget('ENV_CLOSURE_DEFAULT');
 
-        expect($this->config->get('COERCE_INT'))->toBe(42);
-        expect($this->config->get('COERCE_FLOAT'))->toBe(3.14);
-    });
+        $default = fn () => 'computed';
 
-    it('preserves plain strings', function () {
-        withDotEnv($this->config, "COERCE_STR=hello\n");
-        $this->config->env('COERCE_STR');
-
-        expect($this->config->get('COERCE_STR'))->toBe('hello');
+        expect($this->config->env('ENV_CLOSURE_DEFAULT', $default)->get('ENV_CLOSURE_DEFAULT'))->toBe($default);
     });
 
     it('does not coerce non-env defaults', function () {
+        TestEnv::forget('NOT_SET_BOOL');
+
         $this->config->env('NOT_SET_BOOL', false);
 
         expect($this->config->get('NOT_SET_BOOL'))->toBeFalse();
@@ -197,6 +292,88 @@ describe('bootstrapEnv', function () {
         withDotEnv($this->config);
 
         expect(getenv('TEST_ENV_VAR'))->toBe('test_value');
+        expect($_ENV['TEST_ENV_VAR'])->toBe('test_value');
+    });
+
+    it('does not require a .env file', function () {
+        expect(Config::make(TestEnv::dir())->bootstrapEnv())->toBeInstanceOf(Config::class);
+    });
+
+    it('does not send missing files to error handlers', function () {
+        $errors = [];
+        set_error_handler(function (int $level, string $message) use (&$errors) {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            Config::make(TestEnv::dir(['.env' => "NO_LOCAL=1\n"]))->bootstrapEnv();
+        } finally {
+            restore_error_handler();
+        }
+
+        expect($errors)->toBe([]);
+    });
+
+    it('skips a directory with an env file name', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_DIR=env\n"]);
+        mkdir("{$dir}/.env.local");
+
+        $errors = [];
+        set_error_handler(function (int $level, string $message) use (&$errors) {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            Config::make($dir)->bootstrapEnv();
+        } finally {
+            restore_error_handler();
+            rmdir("{$dir}/.env.local");
+        }
+
+        expect($errors)->toBe([]);
+        expect(getenv('BOOT_DIR'))->toBe('env');
+    });
+
+    it('lets .env.local override .env', function () {
+        Config::make(TestEnv::dir([
+            '.env' => "BOOT_LOCAL=env\n",
+            '.env.local' => "BOOT_LOCAL=local\n",
+        ]))->bootstrapEnv();
+
+        expect(getenv('BOOT_LOCAL'))->toBe('local');
+    });
+
+    it('loads .env.local without .env', function () {
+        Config::make(TestEnv::dir(['.env.local' => "BOOT_ONLY_LOCAL=local\n"]))->bootstrapEnv();
+
+        expect(getenv('BOOT_ONLY_LOCAL'))->toBe('local');
+    });
+
+    it('does not override the real environment', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_REAL=file\n"]);
+        TestEnv::real('BOOT_REAL', 'real');
+
+        Config::make($dir)->bootstrapEnv();
+
+        expect(getenv('BOOT_REAL'))->toBe('real');
+    });
+
+    it('accepts a custom list of files', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_CUSTOM=env\n", '.env.testing' => "BOOT_CUSTOM=testing\n"]);
+
+        Config::make($dir)->bootstrapEnv(['.env', '.env.testing']);
+
+        expect(getenv('BOOT_CUSTOM'))->toBe('testing');
+    });
+
+    it('lets Env::load() read .env.local by default', function () {
+        Env::load(TestEnv::dir(['.env' => "LOAD_LOCAL=env\n", '.env.local' => "LOAD_LOCAL=local\n"]));
+
+        expect(getenv('LOAD_LOCAL'))->toBe('local');
     });
 });
 

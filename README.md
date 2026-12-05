@@ -242,7 +242,7 @@ Creates a new Config instance with a fluent-friendly named constructor.
 Loads environment variables from .env files.
 
 #### `set(string|array $key, mixed $value = null): static`
-Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `ConstantAlreadyDefinedException` if a PHP constant with that name already exists, and `InvalidConfigKeyException` if the key isn't a valid constant name.
+Sets a configuration value. Accepts a key/value pair or an associative array. Overwrites existing config map entries. Throws `InvalidConfigKeyException` if the key isn't a valid constant name.
 
 #### `setDefault(string|array $key, mixed $value = null): static`
 Sets a configuration value only if it isn't already set, even to `null`, so a later `set()` can override it. If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, its value is kept instead, so `apply()` doesn't throw:
@@ -288,7 +288,7 @@ $config->when(
 ```
 
 #### `apply(): void`
-Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first.
+Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine.
 
 #### `addAction(string $tag, callable $callback, int $priority = 10): static`
 Adds a hook callback that can be executed later with `doAction()`. Returns `$this` for chaining.
@@ -300,7 +300,7 @@ Executes all callbacks registered for the specified hook. Returns `$this` for ch
 
 These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
 
-- `ConstantAlreadyDefinedException`: Thrown when attempting to redefine a constant
+- `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
 - `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default

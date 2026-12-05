@@ -65,10 +65,11 @@ describe('set', function () {
         expect($this->config->get('OVERWRITE_TEST'))->toBe('second');
     });
 
-    it('throws when constant is already defined', function () {
+    it('leaves conflicts with existing constants to apply()', function () {
         define('EXISTING_CONSTANT', 'original');
-        $this->config->set('EXISTING_CONSTANT', 'new');
-    })->throws(ConstantAlreadyDefinedException::class);
+
+        expect($this->config->set('EXISTING_CONSTANT', 'new')->get('EXISTING_CONSTANT'))->toBe('new');
+    });
 });
 
 describe('key validation', function () {
@@ -614,11 +615,34 @@ describe('apply', function () {
         expect(CONFIG_ARR_2)->toBe('applied2');
     });
 
-    it('throws when constant already exists with different value', function () {
-        define('CONFLICT_TEST', 'original');
+    it('lists every constant already defined with a different value and defines nothing', function () {
+        define('CONFLICT_A', 'original');
+        define('CONFLICT_B', 'original');
+        define('CONFLICT_SAME', 'same');
 
-        $this->config->set('CONFLICT_TEST', 'new')->apply();
-    })->throws(ConstantAlreadyDefinedException::class);
+        expect(
+            fn () => $this->config->set([
+                'CONFLICT_OK' => 'new',
+                'CONFLICT_A' => 'new',
+                'CONFLICT_SAME' => 'same',
+                'CONFLICT_B' => 'new',
+            ])->apply(),
+        )
+            ->toThrow(
+                ConstantAlreadyDefinedException::class,
+                'Cannot redefine constants with different values: CONFLICT_A, CONFLICT_B. Use `setDefault()` to keep an existing value.',
+            );
+
+        expect(defined('CONFLICT_OK'))->toBeFalse();
+    });
+
+    it('allows a constant already defined with the same value', function () {
+        define('SAME_VALUE', 'same');
+
+        $this->config->set('SAME_VALUE', 'same')->env('SAME_VALUE', 'same')->apply();
+
+        expect(SAME_VALUE)->toBe('same');
+    });
 
     it('detects conflicts at apply time for constants defined after set', function () {
         $this->config->set('LATE_CONFLICT', 'from_config');

@@ -79,7 +79,8 @@ class Config
      * overwrite the previous value. This is intentional for use in `when()`
      * blocks where environment-specific values override defaults.
      *
-     * @throws ConstantAlreadyDefinedException
+     * Conflicts with constants that are already defined are checked by `apply()`.
+     *
      * @throws InvalidConfigKeyException
      */
     public function set(string|array $key, mixed $value = null): static
@@ -89,12 +90,6 @@ class Config
         }
 
         $this->assertKey($key);
-
-        if ($this->isConstantDefined($key)) {
-            throw new ConstantAlreadyDefinedException(
-                "Aborted trying to redefine constant '{$key}'. `define('{$key}', ...)` has already occurred elsewhere.",
-            );
-        }
 
         $this->configMap[$key] = $value;
 
@@ -155,7 +150,6 @@ class Config
      *
      * @param string|array<array-key, mixed> $key
      *
-     * @throws ConstantAlreadyDefinedException
      * @throws InvalidConfigKeyException
      */
     public function env(string|array $key, mixed $default = null): static
@@ -292,6 +286,9 @@ class Config
      * per `apply()` call, even if `doAction('before_apply')` was called
      * manually beforehand.
      *
+     * Nothing is defined if a required value is missing, or if any constant
+     * is already defined with a different value.
+     *
      * @throws ConstantAlreadyDefinedException
      * @throws MissingConfigException
      */
@@ -313,10 +310,17 @@ class Config
             throw new MissingConfigException('Missing required configuration: ' . implode(', ', $missing) . '.');
         }
 
-        foreach ($this->configMap as $key => $value) {
-            if ($this->isConstantDefined($key) && constant($key) !== $value) {
-                throw new ConstantAlreadyDefinedException("Cannot redefine constant '{$key}' with different value.");
-            }
+        $conflicts = array_filter(
+            array_keys($this->configMap),
+            fn (string $key) => $this->isConstantDefined($key) && constant($key) !== $this->configMap[$key],
+        );
+
+        if ($conflicts !== []) {
+            throw new ConstantAlreadyDefinedException(
+                'Cannot redefine constants with different values: '
+                . implode(', ', $conflicts)
+                . '. Use `setDefault()` to keep an existing value.',
+            );
         }
 
         foreach ($this->configMap as $key => $value) {

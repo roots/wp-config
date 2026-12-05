@@ -161,7 +161,7 @@ $config
 
 A package can't reach the Config instance a project creates. Instead, it registers a callback with `Config::extend()` from a Composer `autoload.files` script, and every new Config instance runs it.
 
-Extensions run when the instance is created, before `bootstrapEnv()` loads `.env` files and before the project's config, so environment variables read there are empty. Do the work in a `before_apply` hook instead, and use `setDefault()` so the project's values win:
+Extensions run when the instance is created, before `bootstrapEnv()` loads `.env` files and before the project's config, so values from `.env` files aren't available yet. Do the work in a `before_apply` hook instead, and use `setDefault()` so the project's values win:
 
 ```php
 use Roots\WPConfig\Config;

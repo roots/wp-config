@@ -6,17 +6,21 @@ use Roots\WPConfig\Config;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
+/**
+ * Load the given .env contents from a temp directory.
+ */
 function withDotEnv(Config $config, string $env = "TEST_ENV_VAR=test_value\n"): void
 {
-    $rootDir = dirname(__DIR__);
-    file_put_contents($rootDir . '/.env', $env);
-    $config->bootstrapEnv();
-    unlink($rootDir . '/.env');
+    (new Config(TestEnv::dir(['.env' => $env])))->bootstrapEnv();
 }
 
 beforeEach(function () {
-    $this->rootDir = dirname(__DIR__);
+    $this->rootDir = TestEnv::dir();
     $this->config = new Config($this->rootDir);
+});
+
+afterEach(function () {
+    TestEnv::cleanup();
 });
 
 describe('make', function () {

@@ -117,38 +117,44 @@ describe('env', function () {
         expect($this->config->get('DEFINITELY_NOT_SET_ENV_VAR'))->toBe('the_default');
     });
 
-    it('coerces boolean strings', function () {
-        withDotEnv($this->config, "COERCE_TRUE=true\nCOERCE_FALSE=false\n");
-        $this->config->env('COERCE_TRUE');
-        $this->config->env('COERCE_FALSE');
+    it('converts values like Laravel', function (string $raw, mixed $expected) {
+        TestEnv::real('COERCE_TEST', $raw);
 
-        expect($this->config->get('COERCE_TRUE'))->toBeTrue();
-        expect($this->config->get('COERCE_FALSE'))->toBeFalse();
+        expect(Env::get('COERCE_TEST'))->toBe($expected);
+    })->with([
+        ['true',          true],
+        ['(true)',        true],
+        ['TRUE',          true],
+        ['false',         false],
+        ['(false)',       false],
+        ['null',          null],
+        ['(null)',        null],
+        ['empty',         ''],
+        ['(empty)',       ''],
+        ['',              ''],
+        ['"quoted"',      'quoted'],
+        ["'quoted'",      'quoted'],
+        ['"mismatched\'', '"mismatched\''],
+        ['hello',         'hello'],
+    ]);
+
+    it('keeps values that look numeric as strings', function (string $raw) {
+        TestEnv::real('NUMERIC_TEST', $raw);
+
+        expect(Env::get('NUMERIC_TEST'))->toBe($raw);
+    })->with(['0123', '42', '-1', '3.14', '1e3', '123e4', ' 42', '99999999999999999999']);
+
+    it('keeps a password with a leading zero intact', function () {
+        withDotEnv($this->config, "DB_PASSWORD_TEST='0123'\n");
+
+        expect($this->config->env('DB_PASSWORD_TEST')->get('DB_PASSWORD_TEST'))->toBe('0123');
     });
 
-    it('coerces null and empty strings', function () {
-        withDotEnv($this->config, "COERCE_NULL=null\nCOERCE_EMPTY=\n");
-        $this->config->env('COERCE_NULL');
-        $this->config->env('COERCE_EMPTY');
+    it('uses the default only when the variable is not set', function () {
+        withDotEnv($this->config, "ENV_EMPTY=\n");
 
-        expect($this->config->get('COERCE_NULL'))->toBeNull();
-        expect($this->config->get('COERCE_EMPTY'))->toBeNull();
-    });
-
-    it('coerces numeric strings', function () {
-        withDotEnv($this->config, "COERCE_INT=42\nCOERCE_FLOAT=3.14\n");
-        $this->config->env('COERCE_INT');
-        $this->config->env('COERCE_FLOAT');
-
-        expect($this->config->get('COERCE_INT'))->toBe(42);
-        expect($this->config->get('COERCE_FLOAT'))->toBe(3.14);
-    });
-
-    it('preserves plain strings', function () {
-        withDotEnv($this->config, "COERCE_STR=hello\n");
-        $this->config->env('COERCE_STR');
-
-        expect($this->config->get('COERCE_STR'))->toBe('hello');
+        expect($this->config->env('ENV_EMPTY', 'default')->get('ENV_EMPTY'))->toBe('');
+        expect($this->config->env('ENV_UNSET', 'default')->get('ENV_UNSET'))->toBe('default');
     });
 
     it('does not coerce non-env defaults', function () {

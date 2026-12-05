@@ -41,9 +41,17 @@ final class Env
     /**
      * Read an environment variable.
      *
-     * Reads from `$_ENV` and then falls back to `getenv()`. If the variable
-     * isn't set, the default is returned as-is. Otherwise its value is coerced
-     * to a native type.
+     * Reads from `$_ENV` and then falls back to `getenv()`, and converts
+     * values the same way as Laravel's `env()` helper:
+     *
+     * - `true` and `(true)` become `true`
+     * - `false` and `(false)` become `false`
+     * - `null` and `(null)` become `null`
+     * - `empty` and `(empty)` become `''`
+     * - surrounding quotes are removed
+     * - anything else stays a string, so `0123` stays `'0123'`
+     *
+     * The default is returned as-is, and only when the variable isn't set.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
@@ -57,19 +65,16 @@ final class Env
     }
 
     /**
-     * Coerce a string value to its native type.
+     * Convert a value the same way as Laravel's `env()` helper.
      */
     private static function coerce(string $value): mixed
     {
         return match (strtolower($value)) {
-            'true' => true,
-            'false' => false,
-            'null', '' => null,
-            default => match (true) {
-                ctype_digit($value) => (int) $value,
-                is_numeric($value) => (float) $value,
-                default => $value,
-            },
+            'true', '(true)' => true,
+            'false', '(false)' => false,
+            'empty', '(empty)' => '',
+            'null', '(null)' => null,
+            default => preg_match('/\A([\'"])(.*)\1\z/s', $value, $matches) ? $matches[2] : $value,
         };
     }
 }

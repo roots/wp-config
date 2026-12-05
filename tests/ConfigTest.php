@@ -8,6 +8,7 @@ use Roots\WPConfig\Exceptions\ConfigAlreadyAppliedException;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
 use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\MissingConfigException;
+use Roots\WPConfig\Exceptions\ReservedHookException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 use Roots\WPConfig\Exceptions\WPConfigException;
 
@@ -575,20 +576,6 @@ describe('required', function () {
         expect(REQ_FROM_HOOK)->toBe('set');
     });
 
-    it('checks after before_apply was fired manually', function () {
-        $this->config
-            ->required('REQ_MANUAL')
-            ->addAction('before_apply', fn ($config) => $config->set('REQ_MANUAL', 'set'))
-            ->doAction('before_apply')
-            ->apply();
-
-        expect(REQ_MANUAL)->toBe('set');
-    });
-
-    it('still throws after before_apply was fired manually', function () {
-        $this->config->required('REQ_MANUAL_MISSING')->doAction('before_apply')->apply();
-    })->throws(MissingConfigException::class, 'REQ_MANUAL_MISSING');
-
     it('rejects invalid keys', function () {
         $this->config->required(['VALID', 'IN-VALID']);
     })->throws(InvalidConfigKeyException::class);
@@ -777,19 +764,6 @@ describe('hooks', function () {
         expect($hookRan)->toBeFalse();
     });
 
-    it('only fires before_apply once per apply call even if doAction is called manually', function () {
-        $count = 0;
-
-        $this->config->addAction('before_apply', function () use (&$count) {
-            $count++;
-        });
-
-        $this->config->set('DOUBLE_FIRE_TEST', true)->doAction('before_apply')->apply();
-
-        expect($count)->toBe(1);
-        expect(defined('DOUBLE_FIRE_TEST'))->toBeTrue();
-    });
-
     it('runs before_apply hooks again when apply() is retried after a hook throws', function () {
         $fail = true;
 
@@ -842,4 +816,55 @@ describe('hooks', function () {
         expect($order)->toBe(['a', 'b']);
         expect(defined('CHAIN_TEST'))->toBeTrue();
     });
+});
+
+describe('apply hooks', function () {
+    it('runs after_apply hooks after defining constants', function () {
+        $seen = null;
+
+        $this->config
+            ->addAction('after_apply', function ($config) use (&$seen) {
+                $seen = defined('AFTER_APPLY_TEST') ? $config->get('AFTER_APPLY_TEST') : 'undefined';
+            })
+            ->set('AFTER_APPLY_TEST', 'value')
+            ->apply();
+
+        expect($seen)->toBe('value');
+    });
+
+    it('does not run after_apply hooks when apply() fails', function () {
+        $ran = false;
+
+        $this->config
+            ->addAction('after_apply', function () use (&$ran) {
+                $ran = true;
+            })
+            ->required('AFTER_APPLY_MISSING');
+
+        expect(fn () => $this->config->apply())->toThrow(MissingConfigException::class);
+        expect($ran)->toBeFalse();
+    });
+
+    it('keeps the config applied when an after_apply hook throws', function () {
+        $this->config->addAction('after_apply', fn () => throw new RuntimeException('hook failed'))->set(
+            'AFTER_APPLY_THROW',
+            'value',
+        );
+
+        expect(fn () => $this->config->apply())->toThrow(RuntimeException::class, 'hook failed');
+        expect(AFTER_APPLY_THROW)->toBe('value');
+        expect(fn () => $this->config->apply())->toThrow(ConfigAlreadyAppliedException::class);
+    });
+
+    it('does not let after_apply hooks change the config', function () {
+        $this->config->addAction('after_apply', fn ($config) => $config->set('AFTER_APPLY_SET', 'value'))->apply();
+    })->throws(ConfigAlreadyAppliedException::class);
+
+    it('does not let doAction() fire the apply hooks', function (string $tag) {
+        $this->config->doAction($tag);
+    })->with(['before_apply', 'after_apply'])->throws(ReservedHookException::class, 'is fired by `apply()`');
+
+    it('does not let a before_apply hook call apply()', function () {
+        $this->config->addAction('before_apply', fn ($config) => $config->apply())->apply();
+    })->throws(ConfigAlreadyAppliedException::class, 'already running');
 });

@@ -115,9 +115,9 @@ $config
     ->apply();
 ```
 
-#### Automatic `before_apply` hook
+#### `before_apply` and `after_apply` hooks
 
-The Config class automatically executes any `before_apply` hooks when `apply()` is called. This enables packages to register configuration logic that runs automatically without requiring manual hook calls:
+`apply()` runs `before_apply` hooks before checking and defining anything, and `after_apply` hooks once the constants are defined. Only `apply()` fires them; `doAction()` throws `ReservedHookException` for either. `after_apply` hooks can read the config but not change it, and an exception they throw propagates after the constants are defined:
 
 ```php
 // Package authors can register automatic configuration
@@ -126,11 +126,16 @@ $config->addAction('before_apply', function($config) {
     $config->set('AUTOMATIC_CONFIG', 'set by package');
 });
 
+// Runs once the constants are defined
+$config->addAction('after_apply', function($config) {
+    error_log('Applied ' . count($config->all()) . ' config values');
+});
+
 // Users just need to call apply() - no manual hook management required
 $config
     ->env('WP_HOME')
     ->set('WP_SITEURL', $config->get('WP_HOME') . '/wp')
-    ->apply(); // Automatically runs all before_apply hooks
+    ->apply(); // Runs before_apply hooks, defines constants, then runs after_apply hooks
 ```
 
 ## Upgrading from v1
@@ -227,6 +232,7 @@ $config->addAction('before_apply', function($config) { ... });
 
 - `Config::remove()` has been removed. Use `when()` blocks to conditionally set values instead.
 - `set()` now overwrites previous values for the same key (useful in `when()` blocks for overriding defaults).
+- `before_apply` and `after_apply` are fired only by `apply()`; firing them with `doAction()` throws.
 - `apply()` can only succeed once per Config instance. Changing the config or calling `apply()` again afterward throws `ConfigAlreadyAppliedException`.
 
 ## API reference
@@ -289,22 +295,23 @@ $config->when(
 ```
 
 #### `apply(): void`
-Applies all configuration values by defining constants. Automatically runs `before_apply` hooks first. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. Once `apply()` succeeds, the config can't be changed or applied again; doing so throws `ConfigAlreadyAppliedException`.
+Applies all configuration values by defining constants. Runs `before_apply` hooks first and `after_apply` hooks after. Throws `ConstantAlreadyDefinedException` listing every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. Once `apply()` succeeds, the config can't be changed or applied again; doing so throws `ConfigAlreadyAppliedException`.
 
 #### `addAction(string $tag, callable $callback, int $priority = 10): static`
-Adds a hook callback that can be executed later with `doAction()`. Returns `$this` for chaining.
+Adds a hook callback that can be executed later with `doAction()`, or by `apply()` for `before_apply` and `after_apply`. Returns `$this` for chaining.
 
 #### `doAction(string $tag, ...$args): static`
-Executes all callbacks registered for the specified hook. Returns `$this` for chaining.
+Executes all callbacks registered for the specified hook. Returns `$this` for chaining. Throws `ReservedHookException` for `before_apply` and `after_apply`, which only `apply()` fires.
 
 ### Exceptions
 
 These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
 
-- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded
+- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, or calling `apply()` from a hook while it runs
 - `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
 - `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
+- `ReservedHookException`: Thrown when `doAction()` is called with `before_apply` or `after_apply`
 - `UndefinedConfigKeyException`: Thrown when accessing an undefined configuration key without a default
 
 ## Full example
@@ -411,8 +418,6 @@ $config
     )
 
     ->apply();
-
-$config->doAction('after_apply');
 
 $table_prefix = $_ENV['DB_PREFIX'] ?? 'wp_';
 

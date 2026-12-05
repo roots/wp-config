@@ -6,6 +6,7 @@ namespace Roots\WPConfig;
 
 use Closure;
 use Roots\WPConfig\Exceptions\ConstantAlreadyDefinedException;
+use Roots\WPConfig\Exceptions\InvalidConfigKeyException;
 use Roots\WPConfig\Exceptions\UndefinedConfigKeyException;
 
 class Config
@@ -71,12 +72,15 @@ class Config
      * blocks where environment-specific values override defaults.
      *
      * @throws ConstantAlreadyDefinedException
+     * @throws InvalidConfigKeyException
      */
     public function set(string|array $key, mixed $value = null): static
     {
         if (is_array($key)) {
             return $this->setMany($key);
         }
+
+        $this->assertKey($key);
 
         if ($this->isConstantDefined($key)) {
             throw new ConstantAlreadyDefinedException(
@@ -115,12 +119,15 @@ class Config
      * @param string|array<array-key, mixed> $key
      *
      * @throws ConstantAlreadyDefinedException
+     * @throws InvalidConfigKeyException
      */
     public function env(string|array $key, mixed $default = null): static
     {
         if (is_array($key)) {
             return $this->envMany($key, $default);
         }
+
+        $this->assertKey($key);
 
         return $this->set($key, Env::get($key, fn () => $default));
     }
@@ -260,6 +267,12 @@ class Config
     protected function setMany(array $configMap): static
     {
         foreach ($configMap as $key => $value) {
+            if (is_int($key)) {
+                throw new InvalidConfigKeyException(
+                    "set() expects an array of KEY => value pairs, got integer key {$key}. Did you write ['KEY', value] instead of ['KEY' => value]?",
+                );
+            }
+
             $this->set($key, $value);
         }
 
@@ -272,10 +285,26 @@ class Config
     protected function envMany(array $keys, mixed $default): static
     {
         foreach ($keys as $name => $value) {
-            is_int($name) ? $this->env($value, $default) : $this->env($name, $value);
+            is_int($name) ? $this->env($this->assertKey($value), $default) : $this->env($name, $value);
         }
 
         return $this;
+    }
+
+    /**
+     * Ensure a key is a valid constant name, so it can be used in code once defined.
+     *
+     * @throws InvalidConfigKeyException
+     */
+    protected function assertKey(mixed $key): string
+    {
+        if (is_string($key) && preg_match('/\A[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*\z/', $key)) {
+            return $key;
+        }
+
+        $given = is_scalar($key) ? var_export($key, true) : get_debug_type($key);
+
+        throw new InvalidConfigKeyException("Config keys must be valid constant names, got {$given}.");
     }
 
     /**

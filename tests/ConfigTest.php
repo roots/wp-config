@@ -172,11 +172,46 @@ describe('setDefault', function () {
     });
 
     it('does not overwrite a value that is already set', function () {
-        $this->config->set(['DEFAULT_SET' => 'user', 'DEFAULT_NULL' => null]);
-        $this->config->setDefault(['DEFAULT_SET' => 'default', 'DEFAULT_NULL' => 'default']);
+        $this->config->set(['DEFAULT_SET' => 'user', 'DEFAULT_FALSE' => false, 'DEFAULT_EMPTY' => '']);
+        $this->config->setDefault([
+            'DEFAULT_SET' => 'default',
+            'DEFAULT_FALSE' => 'default',
+            'DEFAULT_EMPTY' => 'default',
+        ]);
 
-        expect($this->config->get('DEFAULT_SET'))->toBe('user');
-        expect($this->config->get('DEFAULT_NULL'))->toBeNull();
+        expect($this->config->all())->toBe(['DEFAULT_SET' => 'user', 'DEFAULT_FALSE' => false, 'DEFAULT_EMPTY' => '']);
+    });
+
+    it('fills a null value', function () {
+        $this->config->set('DEFAULT_NULL', null)->setDefault('DEFAULT_NULL', 'default');
+
+        expect($this->config->get('DEFAULT_NULL'))->toBe('default');
+    });
+
+    it('fills a value env() left null because the variable is not set', function () {
+        TestEnv::forget('DEFAULT_ENV_UNSET');
+
+        $this->config
+            ->env('DEFAULT_ENV_UNSET')
+            ->required('DEFAULT_ENV_UNSET')
+            ->addAction('before_apply', fn (Config $config) => $config->setDefault('DEFAULT_ENV_UNSET', 'package'))
+            ->apply();
+
+        expect(DEFAULT_ENV_UNSET)->toBe('package');
+    });
+
+    it('does not resolve a lazy value to decide whether to fill it', function () {
+        $this->config->set('DEFAULT_LAZY', fn () => null)->setDefault('DEFAULT_LAZY', 'default');
+
+        expect($this->config->get('DEFAULT_LAZY'))->toBeNull();
+    });
+
+    it('fills a null value with a constant defined earlier', function () {
+        define('DEFAULT_NULL_PREDEFINED', 'host');
+
+        $this->config->set('DEFAULT_NULL_PREDEFINED', null)->setDefault('DEFAULT_NULL_PREDEFINED', 'default')->apply();
+
+        expect(DEFAULT_NULL_PREDEFINED)->toBe('host');
     });
 
     it('can be overridden by set() later', function () {

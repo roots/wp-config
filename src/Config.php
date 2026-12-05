@@ -269,7 +269,9 @@ class Config
         foreach ($configMap as $key => $value) {
             if (is_int($key)) {
                 throw new InvalidConfigKeyException(
-                    "set() expects an array of KEY => value pairs, got integer key {$key}. Did you write ['KEY', value] instead of ['KEY' => value]?",
+                    "set() expects an array of KEY => value pairs, got integer key {$key} ("
+                    . (is_scalar($value) ? var_export($value, true) : get_debug_type($value))
+                    . "). Did you write ['KEY', value] instead of ['KEY' => value]?",
                 );
             }
 

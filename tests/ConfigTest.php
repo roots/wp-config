@@ -72,7 +72,10 @@ describe('set', function () {
 describe('key validation', function () {
     it('rejects a list where a map was intended', function () {
         $this->config->set(['SAVEQUERIES' => true, 'WP_DEBUG', true]);
-    })->throws(InvalidConfigKeyException::class, "Did you write ['KEY', value] instead of ['KEY' => value]?");
+    })->throws(
+        InvalidConfigKeyException::class,
+        "got integer key 0 ('WP_DEBUG'). Did you write ['KEY', value] instead of ['KEY' => value]?",
+    );
 
     it('rejects names that are not valid constant names', function (string $key) {
         expect(fn () => $this->config->set($key, true))->toThrow(InvalidConfigKeyException::class);

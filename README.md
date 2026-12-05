@@ -157,6 +157,22 @@ $config
     ->apply(); // Runs before_apply hooks, defines constants, then runs after_apply hooks
 ```
 
+### Packages
+
+A package can't reach the Config instance a project creates. Instead, it registers a callback with `Config::extend()` from a Composer `autoload.files` script, and every new Config instance runs it. Extensions run before the project's config, so add a `before_apply` hook and use `setDefault()`, so the project's values win:
+
+```php
+use Roots\WPConfig\Config;
+
+Config::extend(function (Config $config) {
+    $config->addAction('before_apply', function (Config $config) {
+        $config->setDefault('COOKIE_DOMAIN', $config->getEnv('COOKIE_DOMAIN'));
+    });
+});
+```
+
+In tests, `Config::flushExtensions()` removes registered extensions.
+
 ## Upgrading from v1
 
 ### Step 1: Update `composer.json`
@@ -247,6 +263,8 @@ After:
 $config->addAction('before_apply', function($config) { ... });
 ```
 
+Packages register hooks with [`Config::extend()`](#packages).
+
 ### Removed APIs
 
 - `Config::remove()` has been removed. Use `when()` blocks to conditionally set values instead.
@@ -260,10 +278,16 @@ $config->addAction('before_apply', function($config) { ... });
 ### Config class
 
 #### `__construct(string $rootDir)`
-Creates a new Config instance with the specified root directory.
+Creates a new Config instance with the specified root directory, and runs the registered extensions against it.
 
 #### `make(string $rootDir): static`
 Creates a new Config instance with a fluent-friendly named constructor.
+
+#### `static extend(callable $extension): void`
+Registers a callback that runs against every Config instance created afterward, in the order registered. See [Packages](#packages).
+
+#### `static flushExtensions(): void`
+Removes all registered extensions.
 
 #### `bootstrapEnv(): static`
 Loads environment variables from .env files.

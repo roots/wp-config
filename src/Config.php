@@ -23,6 +23,13 @@ class Config
     protected const array APPLY_HOOKS = ['before_apply', 'after_apply'];
 
     /**
+     * Callbacks that run against every new Config instance.
+     *
+     * @var list<callable(Config): void>
+     */
+    protected static array $extensions = [];
+
+    /**
      * In-memory map of config keys to values before apply().
      *
      * Values may be closures, which are resolved when read.
@@ -70,14 +77,19 @@ class Config
     protected bool $applying = false;
 
     /**
-     * Create a Config instance scoped to a project root directory.
+     * Create a Config instance scoped to a project root directory, and run
+     * the registered extensions against it.
      */
     public function __construct(
         /**
          * Absolute project root directory used for loading environment files.
          */
         protected string $rootDir,
-    ) {}
+    ) {
+        foreach (static::$extensions as $extension) {
+            $extension($this);
+        }
+    }
 
     /**
      * Create a Config instance with a fluent-friendly named constructor.
@@ -85,6 +97,29 @@ class Config
     public static function make(string $rootDir): static
     {
         return new static($rootDir);
+    }
+
+    /**
+     * Register a callback that runs against every new Config instance.
+     *
+     * This is how packages configure a project's Config instance, which they
+     * can't otherwise reach. Call it from a Composer `autoload.files` script, so
+     * it runs before the project's config creates its instance. Extensions run
+     * before the project's config, so they usually add a `before_apply` hook.
+     *
+     * @param callable(Config): void $extension
+     */
+    public static function extend(callable $extension): void
+    {
+        static::$extensions[] = $extension;
+    }
+
+    /**
+     * Remove all registered extensions, for example between tests.
+     */
+    public static function flushExtensions(): void
+    {
+        static::$extensions = [];
     }
 
     /**

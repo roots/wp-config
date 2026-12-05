@@ -28,6 +28,7 @@ beforeEach(function () {
 
 afterEach(function () {
     TestEnv::cleanup();
+    Config::flushExtensions();
 });
 
 describe('make', function () {
@@ -1050,5 +1051,50 @@ describe('lazy values in apply', function () {
         expect(fn () => $this->config->apply())
             ->toThrow(LazyValueException::class, "Lazy value 'LAZY_SETTER' can't change the config.");
         expect(defined('LAZY_SETTER'))->toBeFalse();
+    });
+});
+
+describe('extend', function () {
+    it('runs extensions against every new instance in order', function () {
+        $seen = [];
+
+        Config::extend(function (Config $config) use (&$seen) {
+            $seen[] = ['first', $config];
+        });
+        Config::extend(function (Config $config) use (&$seen) {
+            $seen[] = ['second', $config];
+        });
+
+        $one = new Config($this->rootDir);
+        $two = Config::make($this->rootDir);
+
+        expect($seen)->toBe([['first', $one], ['second', $one], ['first', $two], ['second', $two]]);
+    });
+
+    it('does not run extensions against instances created before extend()', function () {
+        Config::extend(fn (Config $config) => $config->set('EXTEND_LATE', 'value'));
+
+        expect($this->config->has('EXTEND_LATE'))->toBeFalse();
+    });
+
+    it("lets a package's before_apply hook fill defaults after the project's config", function () {
+        Config::extend(fn (
+            Config $config,
+        ) => $config->addAction('before_apply', fn (Config $config) => $config->setDefault([
+            'EXTEND_PROJECT_WINS' => 'package',
+            'EXTEND_PACKAGE_DEFAULT' => 'package',
+        ])));
+
+        Config::make($this->rootDir)->set('EXTEND_PROJECT_WINS', 'project')->apply();
+
+        expect(EXTEND_PROJECT_WINS)->toBe('project');
+        expect(EXTEND_PACKAGE_DEFAULT)->toBe('package');
+    });
+
+    it('removes extensions with flushExtensions()', function () {
+        Config::extend(fn (Config $config) => $config->set('EXTEND_FLUSHED', 'value'));
+        Config::flushExtensions();
+
+        expect(Config::make($this->rootDir)->has('EXTEND_FLUSHED'))->toBeFalse();
     });
 });

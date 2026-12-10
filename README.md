@@ -95,6 +95,8 @@ Use it instead of reading `$_ENV` directly. `$_ENV` is empty for variables from 
 
 Matching ignores case, so `TRUE` and `Null` are converted too. Defaults aren't converted.
 
+Where there's no Config instance, such as in a plugin, `Roots\WPConfig\Env::get()` reads and converts variables the same way.
+
 ### Conditional configuration
 
 `when()` runs a callback when its condition is truthy, and an optional second callback when it isn't. Callbacks receive the Config instance and the condition's value:
@@ -542,6 +544,11 @@ Runs the callbacks for a hook in priority order. Throws `ReservedHookException` 
 
 #### `apply(): void`
 Runs `before_apply` hooks, checks required plain values, resolves lazy values, checks required lazy values and conflicting constants, defines the constants, and runs `after_apply` hooks. Nothing is defined if a check fails.
+
+### `Env`
+
+#### `static get(string $key, mixed $default = null): mixed`
+Reads an environment variable the same way as `getEnv()`, for code that has no Config instance. A closure default is called to produce the value.
 
 ### Exceptions
 

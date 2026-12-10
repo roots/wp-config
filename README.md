@@ -149,7 +149,7 @@ Don't require values that can legitimately be empty, such as a local `DB_PASSWOR
 $config->setDefault('WP_ENVIRONMENT_TYPE', $config->getEnv('WP_ENVIRONMENT_TYPE', 'production'));
 ```
 
-If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, `setDefault()` keeps its value. `set()` doesn't: `apply()` throws `ConstantAlreadyDefinedException` for every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict.
+If a constant with that name was already defined, for example by a host's prepend file or a test bootstrap, `setDefault()` keeps its value. `set()` and `env()` don't: `apply()` throws `ConstantAlreadyDefinedException` for every constant that's already defined with a different value, and defines nothing. Constants already defined with the same value are fine. Values are compared strictly, so `1` and `true` conflict. To keep an existing constant for an environment variable, use `setDefault('KEY', $config->getEnv('KEY'))` instead of `env('KEY')`.
 
 ### Reading values
 

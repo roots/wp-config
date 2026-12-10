@@ -198,7 +198,11 @@ class Config
 
         if (is_array($key)) {
             foreach ($key as $name => $item) {
-                $this->setDefault($this->assertMapKey('setDefault', $name, $item), $item);
+                $this->assertKey($this->assertMapKey('setDefault', $name, $item));
+            }
+
+            foreach ($key as $name => $item) {
+                $this->setDefault($name, $item);
             }
 
             return $this;
@@ -206,9 +210,17 @@ class Config
 
         $this->assertKey($key);
 
-        if (($this->configMap[$key] ?? null) === null) {
-            $this->configMap[$key] = $this->isConstantDefined($key) ? constant($key) : $value;
+        if (($this->configMap[$key] ?? null) !== null) {
+            return $this;
         }
+
+        if ($this->isConstantDefined($key)) {
+            $constant = constant($key);
+            // Wrap a closure constant so it's kept as-is, not called as a lazy value.
+            $value = $constant instanceof Closure ? static fn () => $constant : $constant;
+        }
+
+        $this->configMap[$key] = $value;
 
         return $this;
     }
@@ -346,8 +358,10 @@ class Config
     {
         $this->assertCanChange();
 
-        foreach ((array) $keys as $key) {
-            $this->required[$this->assertKey($key)] = true;
+        $keys = array_map($this->assertKey(...), (array) $keys);
+
+        foreach ($keys as $key) {
+            $this->required[$key] = true;
         }
 
         return $this;
@@ -448,7 +462,7 @@ class Config
             $this->assertNoConflicts($values);
 
             foreach ($values as $key => $value) {
-                if (defined($key)) {
+                if ($this->isConstantDefined($key)) {
                     continue;
                 }
 
@@ -518,7 +532,8 @@ class Config
             throw new ConstantAlreadyDefinedException(
                 'Constants already defined with different values: '
                 . implode(', ', array_map(fn (string $key) => $this->describeConflict($key, $values[$key]), $conflicts))
-                . '. Use `setDefault()` instead of `set()` to keep an existing value.',
+                . '. To keep an existing value, use `setDefault()` instead of `set()`,'
+                . ' or `setDefault(\'KEY\', $config->getEnv(\'KEY\'))` instead of `env(\'KEY\')`.',
             );
         }
     }
@@ -529,7 +544,11 @@ class Config
     protected function setMany(array $configMap): static
     {
         foreach ($configMap as $key => $value) {
-            $this->set($this->assertMapKey('set', $key, $value), $value);
+            $this->assertKey($this->assertMapKey('set', $key, $value));
+        }
+
+        foreach ($configMap as $key => $value) {
+            $this->set($key, $value);
         }
 
         return $this;
@@ -559,7 +578,11 @@ class Config
     protected function envMany(array $keys, mixed $default): static
     {
         foreach ($keys as $name => $value) {
-            is_int($name) ? $this->env($this->assertKey($value), $default) : $this->env($name, $value);
+            $this->assertKey(is_int($name) ? $value : $name);
+        }
+
+        foreach ($keys as $name => $value) {
+            is_int($name) ? $this->env($value, $default) : $this->env($name, $value);
         }
 
         return $this;

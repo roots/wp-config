@@ -263,6 +263,7 @@ DB_PASSWORD=secret
 # Set only if every request reaches PHP through a proxy that overwrites X-Forwarded-Proto
 # TRUST_PROXY_HEADERS=true
 
+# Required: generate unique values at https://roots.io/salts.html
 AUTH_KEY='generateme'
 SECURE_AUTH_KEY='generateme'
 LOGGED_IN_KEY='generateme'

@@ -456,6 +456,10 @@ class Config
 
         try {
             $this->runHooks('before_apply');
+            // Check plain values before lazy values run, so a lazy value that
+            // reads a missing key can't fail first. Lazy values count as set
+            // here and are checked again once they resolve.
+            $this->assertRequiredValues($this->configMap);
             $this->resolved = [];
             $values = $this->all();
             $this->assertRequiredValues($values);

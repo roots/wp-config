@@ -392,7 +392,7 @@ class Config
             || $tag === 'after_apply' && $this->applied
         ) {
             throw new ConfigAlreadyAppliedException(
-                "Can't add a '{$tag}' hook: `apply()` has already run or is running it.",
+                "Can't add hook '{$tag}': `apply()` has already run or is running it.",
             );
         }
 

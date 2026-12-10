@@ -380,7 +380,7 @@ class Config
     /**
      * Add an action hook.
      *
-     * @throws ConfigAlreadyAppliedException when an apply hook is added after `apply()` has run it
+     * @throws ConfigAlreadyAppliedException when `apply()` has already run or is running the hook
      * @throws LazyValueException
      */
     public function addAction(string $tag, callable $callback, int $priority = 10): static
@@ -391,7 +391,9 @@ class Config
             $tag === 'before_apply' && ($this->applying || $this->applied)
             || $tag === 'after_apply' && $this->applied
         ) {
-            throw new ConfigAlreadyAppliedException("Can't add a '{$tag}' hook after `apply()` has run it.");
+            throw new ConfigAlreadyAppliedException(
+                "Can't add a '{$tag}' hook: `apply()` has already run or is running it.",
+            );
         }
 
         $this->hooks[$tag][] = [

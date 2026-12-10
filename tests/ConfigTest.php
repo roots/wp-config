@@ -966,7 +966,27 @@ describe('apply hooks', function () {
         'before_apply in before_apply' => ['before_apply', 'before_apply'],
         'before_apply in after_apply' => ['after_apply', 'before_apply'],
         'after_apply in after_apply' => ['after_apply', 'after_apply'],
-    ])->throws(ConfigAlreadyAppliedException::class, 'after `apply()` has run it');
+    ])->throws(ConfigAlreadyAppliedException::class, '`apply()` has already run or is running it');
+
+    it('accepts apply hooks added after a failed apply()', function () {
+        $ran = [];
+
+        $this->config->required('RETRY_HOOK_MISSING');
+
+        expect(fn () => $this->config->apply())->toThrow(MissingConfigException::class);
+
+        $this->config
+            ->addAction('before_apply', function ($config) use (&$ran) {
+                $ran[] = 'before_apply';
+                $config->set('RETRY_HOOK_MISSING', 'value');
+            })
+            ->addAction('after_apply', function () use (&$ran) {
+                $ran[] = 'after_apply';
+            })
+            ->apply();
+
+        expect($ran)->toBe(['before_apply', 'after_apply']);
+    });
 
     it('lets a before_apply hook add an after_apply hook', function () {
         $ran = false;
@@ -1179,7 +1199,9 @@ describe('lazy values in apply', function () {
         'required' => [fn (Config $config) => $config->required('LAZY_CHANGED')],
         'apply' => [fn (Config $config) => $config->apply()],
         'bootstrapEnv' => [fn (Config $config) => $config->bootstrapEnv()],
-        'addAction' => [fn (Config $config) => $config->addAction('after_apply', fn () => null)],
+        'addAction before_apply' => [fn (Config $config) => $config->addAction('before_apply', fn () => null)],
+        'addAction after_apply' => [fn (Config $config) => $config->addAction('after_apply', fn () => null)],
+        'addAction custom' => [fn (Config $config) => $config->addAction('custom', fn () => null)],
     ]);
 });
 

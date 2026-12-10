@@ -180,7 +180,7 @@ Callbacks run in priority order, lowest first (default `10`), and receive the Co
 - `before_apply` runs before anything is checked or defined, so its callbacks can still change the config.
 - `after_apply` runs once the constants are defined. Its callbacks can read the config but not change it, and an exception they throw propagates after the constants are defined. It doesn't run if `apply()` fails.
 
-Adding a hook that `apply()` has already run throws `ConfigAlreadyAppliedException`: `before_apply` once `apply()` has started, and `after_apply` once it has finished. A `before_apply` callback can still add an `after_apply` hook, and custom hooks can be added and fired at any time.
+Adding a hook that `apply()` has already run throws `ConfigAlreadyAppliedException`: `before_apply` once `apply()` has started, and `after_apply` once it has finished. A `before_apply` callback can still add an `after_apply` hook, and custom hooks can still be added and fired after `apply()`.
 
 Once `apply()` succeeds, the config can't be changed or applied again: doing so, including calling `bootstrapEnv()`, throws `ConfigAlreadyAppliedException`.
 
@@ -505,7 +505,7 @@ Registers a callback that runs against every Config instance created afterward, 
 Removes all registered extensions.
 
 #### `bootstrapEnv(array $files = ['.env', '.env.local']): static`
-Loads environment variables from the given files in the root directory, skipping files that don't exist. Variables already in the environment take precedence, and later files override earlier ones.
+Loads environment variables from the given files in the root directory, skipping files that don't exist. Variables already in the environment take precedence, and later files override earlier ones. Throws `ConfigAlreadyAppliedException` after `apply()`.
 
 #### `getEnv(string $key, mixed $default = null): mixed`
 Reads and converts an environment variable without setting a value. Returns `$default` if it isn't set; a closure default is called with no arguments.
@@ -547,10 +547,10 @@ Runs `before_apply` hooks, resolves lazy values, checks required values and conf
 
 These all implement `Roots\WPConfig\Exceptions\WPConfigException`, so you can catch them together. `bootstrapEnv()` lets phpdotenv's exceptions through, such as for a malformed `.env` file. Those implement `Dotenv\Exception\ExceptionInterface`.
 
-- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, or calling `apply()` from a hook while it runs
+- `ConfigAlreadyAppliedException`: Thrown when changing the config or calling `apply()` after `apply()` succeeded, calling `apply()` from a hook while it runs, or adding an apply hook that `apply()` has already run
 - `ConstantAlreadyDefinedException`: Thrown by `apply()` when constants are already defined with different values
 - `InvalidConfigKeyException`: Thrown when a key isn't a valid constant name, e.g. `set(['KEY', 'value'])` instead of `set(['KEY' => 'value'])`
-- `LazyValueException`: Thrown when lazy values depend on themselves or try to change the config
+- `LazyValueException`: Thrown when lazy values depend on themselves or try to change the config, add hooks or load `.env` files
 - `MissingConfigException`: Thrown by `apply()` when a value marked with `required()` is missing or empty
 - `ReservedHookException`: Thrown when `doAction()` is called with `before_apply` or `after_apply`
 - `UndefinedConfigKeyException`: Thrown when getting a value that isn't set without a default

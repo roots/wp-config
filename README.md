@@ -63,7 +63,7 @@ $config
 
 ### Environment variables
 
-`bootstrapEnv()` loads `.env` and then `.env.local` from the root directory, skipping files that don't exist. Variables already set in the real environment win over the files, and `.env.local` wins over `.env`. Pass other file names to load those instead: `bootstrapEnv(['.env', '.env.testing'])`.
+`bootstrapEnv()` loads `.env` and then `.env.local` from the root directory, skipping files that don't exist. Variables already set in the environment, including ones the web server sets only in `$_SERVER`, win over the files, and `.env.local` wins over `.env`. Pass other file names to load those instead: `bootstrapEnv(['.env', '.env.testing'])`.
 
 `env()` sets a value from the environment variable of the same name, falling back to a default when the variable isn't set:
 
@@ -454,7 +454,7 @@ $config
 
 ### Replace Dotenv and `oscarotero/env`
 
-`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`. Delete Bedrock's `Env\Env::$options` block too, since it fails once the package is gone, along with the now-unused `use function Env\env;`.
+`bootstrapEnv()` replaces the Dotenv setup. Unlike Bedrock v1, it loads `.env.local` even when there's no `.env`, and it doesn't copy `.env` values into `$_SERVER`, so read them with `getEnv()` rather than `$_SERVER`. `env()` and `getEnv()` replace `Env\env()`, so you can `composer remove oscarotero/env` once nothing else, such as a theme or mu-plugin, calls `Env\env()`. Delete Bedrock's `Env\Env::$options` block too, since it fails once the package is gone, along with the now-unused `use function Env\env;`.
 
 Use `required()` in place of `$dotenv->required()`, but note that it also rejects `''`, so don't require values that can be empty, such as a local `DB_PASSWORD`.
 

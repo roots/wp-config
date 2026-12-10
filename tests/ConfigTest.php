@@ -576,6 +576,43 @@ describe('bootstrapEnv', function () {
         expect(getenv('BOOT_REAL'))->toBe('real');
     });
 
+    it('does not override a variable set only in $_SERVER', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_SERVER=file\n"]);
+        TestEnv::server('BOOT_SERVER', 'server');
+
+        Config::make($dir)->bootstrapEnv();
+
+        expect(getenv('BOOT_SERVER'))->toBeFalse();
+        expect($_ENV)->not->toHaveKey('BOOT_SERVER');
+        expect(Env::get('BOOT_SERVER'))->toBe('server');
+    });
+
+    it('does not override a variable set only in $_ENV', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_ENV_CONST=file\n"]);
+        TestEnv::envConst('BOOT_ENV_CONST', 'env');
+
+        Config::make($dir)->bootstrapEnv();
+
+        expect($_ENV['BOOT_ENV_CONST'])->toBe('env');
+        expect(getenv('BOOT_ENV_CONST'))->toBeFalse();
+    });
+
+    it('never writes to $_SERVER', function () {
+        Config::make(TestEnv::dir(['.env' => "BOOT_NOT_SERVER=file\n"]))->bootstrapEnv();
+
+        expect($_SERVER)->not->toHaveKey('BOOT_NOT_SERVER');
+        expect(getenv('BOOT_NOT_SERVER'))->toBe('file');
+    });
+
+    it('interpolates a variable set only in $_SERVER', function () {
+        $dir = TestEnv::dir(['.env' => "BOOT_SERVER_HOME=file\nBOOT_SERVER_URL=\"\${BOOT_SERVER_HOME}/wp\"\n"]);
+        TestEnv::server('BOOT_SERVER_HOME', 'server');
+
+        Config::make($dir)->bootstrapEnv();
+
+        expect(getenv('BOOT_SERVER_URL'))->toBe('server/wp');
+    });
+
     it('accepts a custom list of files', function () {
         $dir = TestEnv::dir(['.env' => "BOOT_CUSTOM=env\n", '.env.testing' => "BOOT_CUSTOM=testing\n"]);
 

@@ -548,7 +548,7 @@ class Config
         }
 
         foreach ($configMap as $key => $value) {
-            $this->configMap[$key] = $value;
+            $this->set($key, $value);
         }
 
         return $this;

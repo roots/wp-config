@@ -251,9 +251,14 @@ describe('setDefault', function () {
         $closure = fn () => 'called';
         define('DEFAULT_PREDEFINED_CLOSURE', $closure);
 
-        $this->config->setDefault('DEFAULT_PREDEFINED_CLOSURE', 'fallback')->apply();
+        $this->config->setDefault('DEFAULT_PREDEFINED_CLOSURE', 'fallback');
+
+        expect($this->config->all())->toBe(['DEFAULT_PREDEFINED_CLOSURE' => $closure]);
+
+        $this->config->apply();
 
         expect($this->config->get('DEFAULT_PREDEFINED_CLOSURE'))->toBe($closure);
+        expect(DEFAULT_PREDEFINED_CLOSURE)->toBe($closure);
     });
 
     it('treats a closure default as a lazy value', function () {

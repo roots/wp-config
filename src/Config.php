@@ -131,9 +131,14 @@ class Config
      * the environment take precedence, and later files override earlier ones.
      *
      * @param array<int, string> $files
+     *
+     * @throws ConfigAlreadyAppliedException
+     * @throws LazyValueException
      */
     public function bootstrapEnv(array $files = ['.env', '.env.local']): static
     {
+        $this->assertCanChange();
+
         Env::load($this->rootDir, $files);
 
         return $this;
@@ -374,9 +379,23 @@ class Config
 
     /**
      * Add an action hook.
+     *
+     * @throws ConfigAlreadyAppliedException when `apply()` has already run or is running the hook
+     * @throws LazyValueException
      */
     public function addAction(string $tag, callable $callback, int $priority = 10): static
     {
+        $this->assertNotResolving();
+
+        if (
+            $tag === 'before_apply' && ($this->applying || $this->applied)
+            || $tag === 'after_apply' && $this->applied
+        ) {
+            throw new ConfigAlreadyAppliedException(
+                "Can't add hook '{$tag}': `apply()` has already run or is running it.",
+            );
+        }
+
         $this->hooks[$tag][] = [
             'callback' => $callback,
             'priority' => $priority,
@@ -577,6 +596,17 @@ class Config
             );
         }
 
+        $this->assertNotResolving();
+    }
+
+    /**
+     * Ensure no lazy value is being resolved, since lazy values can read the
+     * config but not change it.
+     *
+     * @throws LazyValueException
+     */
+    protected function assertNotResolving(): void
+    {
         if ($this->resolving !== []) {
             throw new LazyValueException(
                 "Lazy value '" . array_key_last($this->resolving) . "' can't change the config.",

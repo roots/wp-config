@@ -393,7 +393,11 @@ $config
         },
     )
 
-    ->required(['WP_HOME', 'DB_NAME', 'DB_USER'])
+    ->required([
+        'WP_HOME', 'DB_NAME', 'DB_USER',
+        'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
+        'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT',
+    ])
     ->apply();
 
 ini_set('display_errors', WP_DEBUG_DISPLAY ? '1' : '0');

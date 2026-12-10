@@ -37,7 +37,11 @@ final class Env
             return;
         }
 
+        // $_SERVER is read but never written, so a value set by the web server
+        // (nginx fastcgi_param, Apache SetEnv) wins over .env and is used by
+        // .env interpolation too.
         $repository = RepositoryBuilder::createWithNoAdapters()
+            ->addReader(ServerConstAdapter::class)
             ->addAdapter(EnvConstAdapter::class)
             ->addAdapter(PutenvAdapter::class)
             ->immutable()

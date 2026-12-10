@@ -695,10 +695,10 @@ describe('required', function () {
 
     it('checks a required lazy value once it resolves', function () {
         $this->config
-            ->set('REQ_LAZY_NULL', fn () => null)
-            ->required('REQ_LAZY_NULL')
+            ->set('REQ_LAZY_EMPTY', fn () => '')
+            ->required('REQ_LAZY_EMPTY')
             ->apply();
-    })->throws(MissingConfigException::class, 'Missing required configuration: REQ_LAZY_NULL.');
+    })->throws(MissingConfigException::class, 'Missing required configuration: REQ_LAZY_EMPTY.');
 
     it('does not define anything when a value is missing', function () {
         expect(fn () => $this->config->set('REQ_ATOMIC', true)->required('REQ_ABSENT')->apply())

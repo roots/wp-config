@@ -41,7 +41,8 @@ final class Env
         // (nginx fastcgi_param, Apache SetEnv) wins over .env and is used by
         // .env interpolation too. With variables_order=GPCS, as in
         // php.ini-production, such a value isn't in $_ENV, and getenv() can
-        // miss it (PHP-FPM's getenv() skipped 3-character names, php-src GH-26069).
+        // miss it (PHP-FPM's getenv() misses 3-character names on some versions,
+        // php-src GH-26069).
         $repository = RepositoryBuilder::createWithNoAdapters()
             ->addReader(ServerConstAdapter::class)
             ->addAdapter(EnvConstAdapter::class)

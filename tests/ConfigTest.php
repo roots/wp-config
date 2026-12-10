@@ -98,6 +98,24 @@ describe('key validation', function () {
     })->with(['WP_DEBUG', '_PRIVATE', 'lower_case', 'A1']);
 });
 
+describe('batch key validation', function () {
+    it('changes nothing when a later key is invalid', function (Closure $change) {
+        expect(fn () => $change($this->config))->toThrow(InvalidConfigKeyException::class);
+        expect($this->config->has('BATCH_VALID'))->toBeFalse();
+
+        $this->config->apply();
+
+        expect(defined('BATCH_VALID'))->toBeFalse();
+    })->with([
+        'set' => [fn (Config $config) => $config->set(['BATCH_VALID' => 1, 'IN-VALID' => 2])],
+        'set list mistake' => [fn (Config $config) => $config->set(['BATCH_VALID' => 1, 'value'])],
+        'setDefault' => [fn (Config $config) => $config->setDefault(['BATCH_VALID' => 1, 'IN-VALID' => 2])],
+        'env' => [fn (Config $config) => $config->env(['BATCH_VALID', 'IN-VALID'])],
+        'env with defaults' => [fn (Config $config) => $config->env(['BATCH_VALID' => 1, 'IN-VALID' => 2])],
+        'required' => [fn (Config $config) => $config->required(['BATCH_VALID', 'IN-VALID'])],
+    ]);
+});
+
 describe('exceptions', function () {
     it('all implement WPConfigException', function () {
         $classes = array_map(
@@ -227,6 +245,24 @@ describe('setDefault', function () {
 
         expect($this->config->get('DEFAULT_PREDEFINED'))->toBe('local');
         expect(DEFAULT_PREDEFINED)->toBe('local');
+    });
+
+    it('keeps a predefined closure constant instead of calling it', function () {
+        $closure = fn () => 'called';
+        define('DEFAULT_PREDEFINED_CLOSURE', $closure);
+
+        $this->config->setDefault('DEFAULT_PREDEFINED_CLOSURE', 'fallback')->apply();
+
+        expect($this->config->get('DEFAULT_PREDEFINED_CLOSURE'))->toBe($closure);
+    });
+
+    it('treats a closure default as a lazy value', function () {
+        $this->config->set('DEFAULT_LAZY_HOME', 'https://example.test')->setDefault(
+            'DEFAULT_LAZY_URL',
+            fn (Config $config) => $config->get('DEFAULT_LAZY_HOME') . '/wp',
+        );
+
+        expect($this->config->get('DEFAULT_LAZY_URL'))->toBe('https://example.test/wp');
     });
 
     it('rejects invalid keys', function (mixed $key) {
@@ -698,7 +734,7 @@ describe('apply', function () {
         )
             ->toThrow(
                 ConstantAlreadyDefinedException::class,
-                'Constants already defined with different values: CONFLICT_A, CONFLICT_B. Use `setDefault()` instead of `set()` to keep an existing value.',
+                'Constants already defined with different values: CONFLICT_A, CONFLICT_B. To keep an existing value, use `setDefault()` instead of `set()`, or `setDefault(\'KEY\', $config->getEnv(\'KEY\'))` instead of `env(\'KEY\')`.',
             );
 
         expect(defined('CONFLICT_OK'))->toBeFalse();

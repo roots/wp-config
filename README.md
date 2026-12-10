@@ -263,6 +263,7 @@ DB_PASSWORD=secret
 # Set only if every request reaches PHP through a proxy that overwrites X-Forwarded-Proto
 # TRUST_PROXY_HEADERS=true
 
+# Required: generate unique values at https://roots.io/salts.html
 AUTH_KEY='generateme'
 SECURE_AUTH_KEY='generateme'
 LOGGED_IN_KEY='generateme'
@@ -393,7 +394,11 @@ $config
         },
     )
 
-    ->required(['WP_HOME', 'DB_NAME', 'DB_USER'])
+    ->required([
+        'WP_HOME', 'DB_NAME', 'DB_USER',
+        'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
+        'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT',
+    ])
     ->apply();
 
 ini_set('display_errors', WP_DEBUG_DISPLAY ? '1' : '0');

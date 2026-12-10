@@ -127,7 +127,7 @@ $config
     ->set('WP_CONTENT_URL', fn ($config) => $config->get('WP_HOME') . '/content');
 ```
 
-Before `apply()`, each read calls the closure again, since the values it depends on can still change. `apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
+Before `apply()`, each read calls the closure again, since the values it depends on can still change. `apply()` calls each lazy value once, even when other lazy values read it, and `get()` returns that value afterward. A lazy value can read the config but not change it, add hooks or load `.env` files. To define a constant whose value is a closure, wrap it: `set('KEY', fn () => $closure)`.
 
 ### Required values
 
@@ -180,7 +180,9 @@ Callbacks run in priority order, lowest first (default `10`), and receive the Co
 - `before_apply` runs before anything is checked or defined, so its callbacks can still change the config.
 - `after_apply` runs once the constants are defined. Its callbacks can read the config but not change it, and an exception they throw propagates after the constants are defined. It doesn't run if `apply()` fails.
 
-Once `apply()` succeeds, the config can't be changed or applied again: doing so throws `ConfigAlreadyAppliedException`.
+Adding a hook that `apply()` has already run throws `ConfigAlreadyAppliedException`: `before_apply` once `apply()` has started, and `after_apply` once it has finished. A `before_apply` callback can still add an `after_apply` hook, and custom hooks can be added and fired at any time.
+
+Once `apply()` succeeds, the config can't be changed or applied again: doing so, including calling `bootstrapEnv()`, throws `ConfigAlreadyAppliedException`.
 
 ### Packages
 
@@ -533,7 +535,7 @@ Makes `apply()` throw `MissingConfigException` if any of the keys isn't set, or 
 Runs `$callback` when the condition is truthy, or `$default` when it isn't. A Closure condition is called with the Config instance. Callbacks receive the Config instance and the condition's value, and their return values are ignored.
 
 #### `addAction(string $tag, callable $callback, int $priority = 10): static`
-Registers a hook callback, run by `doAction()`, or by `apply()` for `before_apply` and `after_apply`.
+Registers a hook callback, run by `doAction()`, or by `apply()` for `before_apply` and `after_apply`. Throws `ConfigAlreadyAppliedException` for an apply hook that `apply()` has already run.
 
 #### `doAction(string $tag, mixed ...$args): static`
 Runs the callbacks for a hook in priority order. Throws `ReservedHookException` for `before_apply` and `after_apply`.

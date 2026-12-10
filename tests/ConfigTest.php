@@ -750,7 +750,23 @@ describe('after apply', function () {
         'set list' => [fn (Config $config) => $config->set(['APPLIED_LATE'])],
         'empty setDefault array' => [fn (Config $config) => $config->setDefault([])],
         'empty env array' => [fn (Config $config) => $config->env([])],
+        'bootstrapEnv' => [fn (Config $config) => $config->bootstrapEnv()],
+        'addAction before_apply' => [fn (Config $config) => $config->addAction('before_apply', fn () => null)],
+        'addAction after_apply' => [fn (Config $config) => $config->addAction('after_apply', fn () => null)],
     ])->throws(ConfigAlreadyAppliedException::class);
+
+    it('can still add and fire custom hooks', function () {
+        $ran = false;
+
+        $this->config->apply();
+        $this->config
+            ->addAction('after_apply_custom', function () use (&$ran) {
+                $ran = true;
+            })
+            ->doAction('after_apply_custom');
+
+        expect($ran)->toBeTrue();
+    });
 
     it('can still be read', function () {
         $this->config->set('APPLIED_READ', 'value')->apply();
@@ -944,6 +960,28 @@ describe('apply hooks', function () {
         $this->config->doAction($tag);
     })->with(['before_apply', 'after_apply'])->throws(ReservedHookException::class, 'is fired by `apply()`');
 
+    it('does not let an apply hook add a hook that already ran', function (string $running, string $added) {
+        $this->config->addAction($running, fn ($config) => $config->addAction($added, fn () => null))->apply();
+    })->with([
+        'before_apply in before_apply' => ['before_apply', 'before_apply'],
+        'before_apply in after_apply' => ['after_apply', 'before_apply'],
+        'after_apply in after_apply' => ['after_apply', 'after_apply'],
+    ])->throws(ConfigAlreadyAppliedException::class, 'after `apply()` has run it');
+
+    it('lets a before_apply hook add an after_apply hook', function () {
+        $ran = false;
+
+        $this->config
+            ->addAction('before_apply', function ($config) use (&$ran) {
+                $config->addAction('after_apply', function () use (&$ran) {
+                    $ran = true;
+                });
+            })
+            ->apply();
+
+        expect($ran)->toBeTrue();
+    });
+
     it('does not let a before_apply hook call apply()', function () {
         $this->config->addAction('before_apply', fn ($config) => $config->apply())->apply();
     })->throws(ConfigAlreadyAppliedException::class, 'already running');
@@ -1124,6 +1162,25 @@ describe('lazy values in apply', function () {
             ->toThrow(LazyValueException::class, "Lazy value 'LAZY_SETTER' can't change the config.");
         expect(defined('LAZY_SETTER'))->toBeFalse();
     });
+
+    it('does not let a lazy value call a method that changes the config', function (Closure $change) {
+        $this->config->set('LAZY_CHANGER', function (Config $config) use ($change) {
+            $change($config);
+
+            return 'value';
+        });
+
+        expect(fn () => $this->config->apply())
+            ->toThrow(LazyValueException::class, "Lazy value 'LAZY_CHANGER' can't change the config.");
+        expect(defined('LAZY_CHANGER'))->toBeFalse();
+    })->with([
+        'setDefault' => [fn (Config $config) => $config->setDefault('LAZY_CHANGED', 'value')],
+        'env' => [fn (Config $config) => $config->env('LAZY_CHANGED')],
+        'required' => [fn (Config $config) => $config->required('LAZY_CHANGED')],
+        'apply' => [fn (Config $config) => $config->apply()],
+        'bootstrapEnv' => [fn (Config $config) => $config->bootstrapEnv()],
+        'addAction' => [fn (Config $config) => $config->addAction('after_apply', fn () => null)],
+    ]);
 });
 
 describe('extend', function () {

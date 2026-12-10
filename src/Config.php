@@ -158,6 +158,8 @@ class Config
      *
      * Conflicts with constants that are already defined are checked by `apply()`.
      *
+     * @param string|array<string, mixed> $key
+     *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
      * @throws LazyValueException
@@ -186,7 +188,7 @@ class Config
      * If a constant with the same name was defined earlier, for example by a
      * host's prepend file or a test bootstrap, its value is kept instead.
      *
-     * @param string|array<array-key, mixed> $key
+     * @param string|array<string, mixed> $key
      *
      * @throws ConfigAlreadyAppliedException
      * @throws InvalidConfigKeyException
@@ -420,6 +422,8 @@ class Config
 
     /**
      * Execute actions for a hook.
+     *
+     * @throws ReservedHookException for `before_apply` and `after_apply`
      */
     public function doAction(string $tag, mixed ...$args): static
     {
@@ -545,6 +549,8 @@ class Config
 
     /**
      * Set many configuration values from an associative array.
+     *
+     * @param array<array-key, mixed> $configMap
      */
     protected function setMany(array $configMap): static
     {
@@ -579,6 +585,8 @@ class Config
 
     /**
      * Set many configuration values from environment variables.
+     *
+     * @param array<array-key, mixed> $keys
      */
     protected function envMany(array $keys, mixed $default): static
     {

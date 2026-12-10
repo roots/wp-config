@@ -1,10 +1,10 @@
 * text=auto
 
 /.gitattributes export-ignore
+/.github export-ignore
 /.gitignore export-ignore
 /CHANGELOG.md export-ignore
 /README.md export-ignore
-/docs export-ignore
-/phpcs.xml export-ignore
+/mago.toml export-ignore
 /phpunit.xml export-ignore
 /tests export-ignore

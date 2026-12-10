@@ -16,9 +16,9 @@ use Roots\WPConfig\Exceptions\WPConfigException;
 /**
  * Load the given .env contents from a temp directory.
  */
-function withDotEnv(Config $config, string $env = "TEST_ENV_VAR=test_value\n"): void
+function withDotEnv(string $env = "TEST_ENV_VAR=test_value\n"): void
 {
-    (new Config(TestEnv::dir(['.env' => $env])))->bootstrapEnv();
+    Env::load(TestEnv::dir(['.env' => $env]));
 }
 
 beforeEach(function () {
@@ -318,7 +318,7 @@ describe('getEnv', function () {
     });
 
     it('reads variables loaded from .env', function () {
-        withDotEnv($this->config, "GETENV_DOTENV=from_file\n");
+        withDotEnv("GETENV_DOTENV=from_file\n");
 
         expect($this->config->getEnv('GETENV_DOTENV'))->toBe('from_file');
     });
@@ -350,7 +350,7 @@ describe('env', function () {
         TestEnv::forget('BOGUS_ENV_VAR');
         TestEnv::forget('BOGUS_ENV_VAR_WITH_DEFAULT');
 
-        withDotEnv($this->config);
+        withDotEnv();
         $this->config->env('TEST_ENV_VAR');
         $this->config->env('BOGUS_ENV_VAR');
         $this->config->env('BOGUS_ENV_VAR_WITH_DEFAULT', 'default_value');
@@ -363,7 +363,7 @@ describe('env', function () {
     it('accepts an array of env variable names', function () {
         TestEnv::forget('BOGUS_ENV_VAR');
 
-        withDotEnv($this->config, <<<ENV
+        withDotEnv(<<<ENV
             TEST_ENV_VAR_1=value1
             TEST_ENV_VAR_2=value2
             ENV);
@@ -422,7 +422,7 @@ describe('env', function () {
     })->with(['0123', '42', '-1', '3.14', '1e3', '123e4', ' 42', '99999999999999999999']);
 
     it('keeps a password with a leading zero intact', function () {
-        withDotEnv($this->config, "DB_PASSWORD_TEST='0123'\n");
+        withDotEnv("DB_PASSWORD_TEST='0123'\n");
 
         expect($this->config->env('DB_PASSWORD_TEST')->get('DB_PASSWORD_TEST'))->toBe('0123');
     });
@@ -430,7 +430,7 @@ describe('env', function () {
     it('uses the default only when the variable is not set', function () {
         TestEnv::forget('ENV_UNSET');
 
-        withDotEnv($this->config, "ENV_EMPTY=\n");
+        withDotEnv("ENV_EMPTY=\n");
 
         expect($this->config->env('ENV_EMPTY', 'default')->get('ENV_EMPTY'))->toBe('');
         expect($this->config->env('ENV_UNSET', 'default')->get('ENV_UNSET'))->toBe('default');
@@ -544,7 +544,7 @@ describe('when', function () {
 
 describe('bootstrapEnv', function () {
     it('loads env variables from .env file', function () {
-        withDotEnv($this->config);
+        Config::make(TestEnv::dir(['.env' => "TEST_ENV_VAR=test_value\n"]))->bootstrapEnv();
 
         expect(getenv('TEST_ENV_VAR'))->toBe('test_value');
         expect($_ENV['TEST_ENV_VAR'])->toBe('test_value');
@@ -699,6 +699,17 @@ describe('required', function () {
             ->required('REQ_LAZY_EMPTY')
             ->apply();
     })->throws(MissingConfigException::class, 'Missing required configuration: REQ_LAZY_EMPTY.');
+
+    it('ignores a constant defined elsewhere unless setDefault() picks it up', function () {
+        define('REQ_PREDEFINED_ONLY', 'value');
+
+        expect(fn () => $this->config->required('REQ_PREDEFINED_ONLY')->apply())
+            ->toThrow(MissingConfigException::class, 'Missing required configuration: REQ_PREDEFINED_ONLY.');
+
+        $this->config->setDefault('REQ_PREDEFINED_ONLY')->apply();
+
+        expect($this->config->get('REQ_PREDEFINED_ONLY'))->toBe('value');
+    });
 
     it('does not define anything when a value is missing', function () {
         expect(fn () => $this->config->set('REQ_ATOMIC', true)->required('REQ_ABSENT')->apply())
@@ -896,6 +907,16 @@ describe('hooks', function () {
         expect($receivedConfig)->toBe($this->config);
     });
 
+    it('passes doAction() arguments to callbacks after the config', function () {
+        $received = null;
+
+        $this->config->addAction('custom_args', function (...$args) use (&$received) {
+            $received = $args;
+        })->doAction('custom_args', 'a', 2);
+
+        expect($received)->toBe([$this->config, 'a', 2]);
+    });
+
     it('allows hooks to modify config', function () {
         $this->config->addAction('before_apply', function ($config) {
             $config->set('HOOK_ADDED', 'added_by_hook');
@@ -1086,6 +1107,8 @@ describe('lazy values', function () {
     });
 
     it('treats a closure env() default as a lazy value', function () {
+        TestEnv::forget('LAZY_ENV_SITEURL');
+
         $this->config->set('LAZY_ENV_HOME', 'https://example.com')->env(
             'LAZY_ENV_SITEURL',
             fn (Config $config) => $config->get('LAZY_ENV_HOME') . '/wp',
@@ -1305,6 +1328,24 @@ describe('extend', function () {
 
         expect(EXTEND_PROJECT_WINS)->toBe('project');
         expect(EXTEND_PACKAGE_DEFAULT)->toBe('package');
+    });
+
+    it("runs a package's before_apply hook before the project's at the same priority", function () {
+        $order = [];
+
+        Config::extend(function (Config $config) use (&$order) {
+            $config->addAction('before_apply', function () use (&$order) {
+                $order[] = 'package';
+            });
+        });
+
+        Config::make($this->rootDir)
+            ->addAction('before_apply', function () use (&$order) {
+                $order[] = 'project';
+            })
+            ->apply();
+
+        expect($order)->toBe(['package', 'project']);
     });
 
     it('removes extensions with flushExtensions()', function () {

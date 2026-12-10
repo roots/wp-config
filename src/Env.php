@@ -25,6 +25,8 @@ final class Env
      * Files that don't exist are skipped. Values already present in the
      * environment take precedence, and later files override earlier ones.
      *
+     * @internal Use `Config::bootstrapEnv()`.
+     *
      * @param array<int, string> $files
      */
     public static function load(string $directory, array $files = ['.env', '.env.local']): void
@@ -68,6 +70,9 @@ final class Env
      *
      * The default is used only when the variable isn't set. A closure default
      * is called to produce the value.
+     *
+     * Use it where there's no Config instance, such as in a plugin. With one,
+     * use `Config::getEnv()`, which reads the same way.
      */
     public static function get(string $key, mixed $default = null): mixed
     {

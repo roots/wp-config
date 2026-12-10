@@ -39,7 +39,8 @@ final class Env
 
         // $_SERVER is read but never written, so a value set by the web server
         // (nginx fastcgi_param, Apache SetEnv) wins over .env and is used by
-        // .env interpolation too.
+        // .env interpolation too. With variables_order=GPCS, as in
+        // php.ini-production, such a value is only in $_SERVER.
         $repository = RepositoryBuilder::createWithNoAdapters()
             ->addReader(ServerConstAdapter::class)
             ->addAdapter(EnvConstAdapter::class)

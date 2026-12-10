@@ -131,7 +131,7 @@ Before `apply()`, each read calls the closure again, since the values it depends
 
 ### Required values
 
-`required()` makes `apply()` throw `MissingConfigException`, listing every missing key, if any of them isn't set or is `null` or `''`. Nothing is defined when it throws. Plain values are checked before lazy values run, so a lazy value that reads a missing key doesn't fail first; a required lazy value is checked once it resolves:
+`required()` makes `apply()` throw `MissingConfigException`, listing every missing key, if any of them isn't set or is `null` or `''`. Nothing is defined when it throws. Plain values are checked before lazy values run, so a lazy value that reads a missing required key doesn't fail first. Required lazy values are checked once they resolve, so when plain values are missing, the list names only those:
 
 ```php
 $config

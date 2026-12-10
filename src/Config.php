@@ -433,9 +433,10 @@ class Config
     /**
      * Define all configuration values.
      *
-     * Runs `before_apply` hooks, resolves lazy values, checks required values
-     * and conflicts with constants that are already defined, defines the
-     * constants, and then runs `after_apply` hooks. Nothing is defined if a
+     * Runs `before_apply` hooks, checks required plain values, resolves lazy
+     * values, checks required lazy values and conflicts with constants that
+     * are already defined, defines the constants, and then runs `after_apply`
+     * hooks. Nothing is defined if a
      * check fails. Once it succeeds, the config can't be changed or applied
      * again.
      *
@@ -456,6 +457,10 @@ class Config
 
         try {
             $this->runHooks('before_apply');
+            // Check plain values before lazy values run, so a lazy value that
+            // reads a missing key can't fail first. Lazy values count as set
+            // here and are checked again once they resolve.
+            $this->assertRequiredValues($this->configMap);
             $this->resolved = [];
             $values = $this->all();
             $this->assertRequiredValues($values);

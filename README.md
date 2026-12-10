@@ -131,7 +131,7 @@ Before `apply()`, each read calls the closure again, since the values it depends
 
 ### Required values
 
-`required()` makes `apply()` throw `MissingConfigException`, listing every missing key, if any of them isn't set or is `null` or `''`. Nothing is defined when it throws:
+`required()` makes `apply()` throw `MissingConfigException`, listing every missing key, if any of them isn't set or is `null` or `''`. Nothing is defined when it throws. Plain values are checked before lazy values run, so a lazy value that reads a missing required key doesn't fail first. Required lazy values are checked once they resolve, so when plain values are missing, the list names only those:
 
 ```php
 $config
@@ -541,7 +541,7 @@ Registers a hook callback, run by `doAction()`, or by `apply()` for `before_appl
 Runs the callbacks for a hook in priority order. Throws `ReservedHookException` for `before_apply` and `after_apply`.
 
 #### `apply(): void`
-Runs `before_apply` hooks, resolves lazy values, checks required values and conflicting constants, defines the constants, and runs `after_apply` hooks. Nothing is defined if a check fails.
+Runs `before_apply` hooks, checks required plain values, resolves lazy values, checks required lazy values and conflicting constants, defines the constants, and runs `after_apply` hooks. Nothing is defined if a check fails.
 
 ### Exceptions
 

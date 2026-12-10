@@ -679,6 +679,27 @@ describe('required', function () {
             ->apply();
     })->throws(MissingConfigException::class, 'Missing required configuration: REQ_EMPTY, REQ_NULL, REQ_MISSING.');
 
+    it('reports a missing value before running lazy values that read it', function () {
+        $calls = 0;
+
+        $this->config->set('REQ_LAZY_URL', function (Config $config) use (&$calls) {
+            $calls++;
+
+            return rtrim($config->get('REQ_LAZY_HOME'), '/') . '/wp';
+        })->required('REQ_LAZY_HOME');
+
+        expect(fn () => $this->config->apply())
+            ->toThrow(MissingConfigException::class, 'Missing required configuration: REQ_LAZY_HOME.');
+        expect($calls)->toBe(0);
+    });
+
+    it('checks a required lazy value once it resolves', function () {
+        $this->config
+            ->set('REQ_LAZY_EMPTY', fn () => '')
+            ->required('REQ_LAZY_EMPTY')
+            ->apply();
+    })->throws(MissingConfigException::class, 'Missing required configuration: REQ_LAZY_EMPTY.');
+
     it('does not define anything when a value is missing', function () {
         expect(fn () => $this->config->set('REQ_ATOMIC', true)->required('REQ_ABSENT')->apply())
             ->toThrow(MissingConfigException::class);
@@ -1200,9 +1221,12 @@ describe('lazy values in apply', function () {
     it('keeps values lazy when apply() fails', function () {
         $calls = 0;
 
-        $this->config->set('LAZY_RETRY', function () use (&$calls) {
-            return ++$calls;
-        })->required('LAZY_RETRY_MISSING');
+        $this->config
+            ->set('LAZY_RETRY', function () use (&$calls) {
+                return ++$calls;
+            })
+            ->set('LAZY_RETRY_MISSING', fn () => null)
+            ->required('LAZY_RETRY_MISSING');
 
         expect(fn () => $this->config->apply())->toThrow(MissingConfigException::class);
         expect($this->config->get('LAZY_RETRY'))->toBe(2);
